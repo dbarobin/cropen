@@ -333,7 +333,7 @@ final class AppModel {
     }
 
     func guideToScreenAccess() {
-        guard dialogs.confirm(title: tr("permission.screen.title"), message: tr("permission.screen.message"), button: tr("permission.open")) else { return }
+        guard dialogs.confirm(title: tr("permission.screen.title"), message: tr("permission.screen.message"), button: tr("permission.allow")) else { return }
         permissions.requestScreen()
     }
 

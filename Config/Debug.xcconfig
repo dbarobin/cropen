@@ -1,0 +1,6 @@
+// Signs to run locally. macOS forgets the screen recording permission whenever an ad hoc signed app
+// changes, so put your own certificate in Config/Local.xcconfig (not committed), for example:
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = ABCDE12345
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"

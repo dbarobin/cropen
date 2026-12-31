@@ -44,6 +44,17 @@ final class HotKeyCenter {
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
 
+    /// Turns the shortcuts of macOS off, so that they can be recorded, or back on. Needs Accessibility access;
+    /// without it macOS keeps acting on its own shortcuts.
+    static func pauseSystemShortcuts(_ on: Bool) {
+        if on, paused == nil { paused = PushSymbolicHotKeyMode(OptionBits(kHIHotKeyModeAllDisabled)) }
+        if !on, let token = paused {
+            PopSymbolicHotKeyMode(token)
+            paused = nil
+        }
+    }
+    private static var paused: UnsafeMutableRawPointer?
+
     static func isUsedBySystem(_ combo: KeyCombo) -> Bool {
         var list: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&list) == noErr, let keys = list?.takeRetainedValue() as? [[String: Any]] else { return false }

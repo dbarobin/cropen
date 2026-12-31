@@ -3,13 +3,15 @@ import CropenCore
 import SwiftUI
 
 enum PreferencesTab: Int, CaseIterable {
-    case general, capture, about
+    case general, shortcuts, capture, saving, about
 
     @MainActor var title: String { tr("tab.\(self)") }
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .shortcuts: "keyboard"
         case .capture: "rectangle.dashed"
+        case .saving: "folder"
         case .about: "info.circle"
         }
     }
@@ -18,7 +20,9 @@ enum PreferencesTab: Int, CaseIterable {
     func view(_ model: AppModel) -> some View {
         switch self {
         case .general: GeneralView(model: model)
-        case .capture: CaptureView(preferences: model.preferences)
+        case .shortcuts: ShortcutsView(model: model)
+        case .capture: CaptureView(model: model, preferences: model.preferences)
+        case .saving: SavingView(preferences: model.preferences)
         case .about: AboutView(model: model)
         }
     }

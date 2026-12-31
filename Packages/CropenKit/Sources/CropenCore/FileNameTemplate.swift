@@ -4,6 +4,9 @@ import Foundation
 public enum FileNameTemplate {
     public static let standard = "Cropen-%Y%m%d-%H%M%S"
 
+    /// What the editor of templates offers, in the order it shows them.
+    public static let tokens = ["%Y", "%y", "%m", "%b", "%B", "%d", "%j", "%A", "%a", "%W", "%H", "%I", "%p", "%M", "%S", "%Q", "%t", "%n"]
+
     /// Date fields and the Unicode pattern of each.
     static let fields: [Character: String] = [
         "Y": "yyyy", "y": "yy", "m": "MM", "b": "MMM", "B": "MMMM", "d": "dd", "j": "DDD", "A": "EEEE", "a": "EEE",

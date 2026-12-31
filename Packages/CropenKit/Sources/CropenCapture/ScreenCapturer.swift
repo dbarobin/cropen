@@ -34,12 +34,33 @@ public struct ScreenCapturer: Sendable {
 
     /// All displays, captured at the same time.
     public func displays(showsCursor: Bool = false) async throws(CaptureError) -> [CGDirectDisplayID: Capture] {
-        // An immutable snapshot, which the framework does not mark as Sendable.
-        nonisolated(unsafe) let content = try await shareable()
+        // Without windows to leave out, the displays found last time will do. That saves a third of the time.
+        if await !Self.hasOverlays, let known = Self.known.displays, !known.isEmpty, let captures = try? await displays(known, leavingOut: [], showsCursor: showsCursor) { return captures }
+        let content = try await shareable()
+        Self.known.displays = content.displays
+        return try await displays(content.displays, leavingOut: Self.overlays(in: content), showsCursor: showsCursor)
+    }
+
+    /// Looks for the displays ahead of time.
+    public func prepare() async { if let content = try? await shareable() { Self.known.displays = content.displays } }
+
+    private static let known = KnownDisplays()
+
+    /// Cropen's own overlays float above everything; its normal windows can be captured like any other.
+    private static func overlays(in content: SCShareableContent) -> [SCWindow] {
+        content.windows.filter { $0.owningApplication?.processID == getpid() && $0.windowLayer > NSWindow.Level.floating.rawValue }
+    }
+
+    @MainActor private static var hasOverlays: Bool { NSApp.windows.contains { $0.isVisible && $0.level > .floating && !$0.className.contains("StatusBar") } }
+
+    private func displays(_ list: [SCDisplay], leavingOut windows: [SCWindow], showsCursor: Bool) async throws(CaptureError) -> [CGDirectDisplayID: Capture] {
+        // Immutable, which the framework does not mark as Sendable.
+        nonisolated(unsafe) let list = list, windows = windows
         let results = await withTaskGroup(of: (CGDirectDisplayID, Result<Capture, CaptureError>).self) { group in
-            for id in content.displays.map(\.displayID) {
+            for index in list.indices {
                 group.addTask {
-                    do throws(CaptureError) { return (id, .success(try await display(id, in: content, showsCursor: showsCursor))) } catch { return (id, .failure(error)) }
+                    let id = list[index].displayID
+                    do throws(CaptureError) { return (id, .success(try await image(list[index], leavingOut: windows, showsCursor: showsCursor))) } catch { return (id, .failure(error)) }
                 }
             }
             return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
@@ -51,11 +72,22 @@ public struct ScreenCapturer: Sendable {
 
     private func display(_ id: CGDirectDisplayID, in content: SCShareableContent, showsCursor: Bool) async throws(CaptureError) -> Capture {
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw .targetGone }
-        // Cropen's own overlays float above everything; its normal windows can be captured like any other.
-        let overlays = content.windows.filter { $0.owningApplication?.processID == getpid() && $0.windowLayer > NSWindow.Level.floating.rawValue }
-        let filter = SCContentFilter(display: display, excludingWindows: overlays)
+        return try await image(display, leavingOut: Self.overlays(in: content), showsCursor: showsCursor)
+    }
+
+    private func image(_ display: SCDisplay, leavingOut windows: [SCWindow], showsCursor: Bool) async throws(CaptureError) -> Capture {
+        let filter = SCContentFilter(display: display, excludingWindows: windows)
         if #available(macOS 14.2, *) { filter.includeMenuBar = true }
         return try await image(filter, showsCursor: showsCursor, app: nil)
+    }
+
+    /// Takes many pictures of the same area. Finding the display and the windows only once makes each one fast.
+    public func camera(_ id: CGDirectDisplayID, area: CGRect) async throws(CaptureError) -> AreaCamera {
+        let content = try await shareable()
+        guard let display = content.displays.first(where: { $0.displayID == id }) else { throw .targetGone }
+        let filter = SCContentFilter(display: display, excludingWindows: Self.overlays(in: content))
+        if #available(macOS 14.2, *) { filter.includeMenuBar = true }
+        return AreaCamera(filter: filter, area: area)
     }
 
     /// The window alone, with transparent corners and without its shadow.
@@ -105,6 +137,39 @@ public struct ScreenCapturer: Sendable {
         if let error = error as? SCStreamError, error.code == .userDeclined { return .notPermitted }
         return .system(error.localizedDescription)
     }
+}
+
+/// Forgotten when displays are connected or arranged differently.
+private final class KnownDisplays: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [SCDisplay]?
+    var displays: [SCDisplay]? {
+        get { lock.withLock { list } }
+        set { lock.withLock { list = newValue } }
+    }
+
+    init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in self?.displays = nil }
+    }
+}
+
+public final class AreaCamera: @unchecked Sendable {
+    // Neither is changed after `init`.
+    private let filter: SCContentFilter
+    private let configuration = SCStreamConfiguration()
+    public let scale: Double
+
+    init(filter: SCContentFilter, area: CGRect) {
+        self.filter = filter
+        scale = Double(filter.pointPixelScale)
+        configuration.sourceRect = area
+        configuration.width = Int((area.width * scale).rounded())
+        configuration.height = Int((area.height * scale).rounded())
+        configuration.captureResolution = .best
+        configuration.showsCursor = false
+    }
+
+    public func take() async throws -> CGImage { try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) }
 }
 
 /// A window that can be picked, from front to back.

@@ -3,6 +3,8 @@ import CropenCapture
 import CropenCore
 
 enum SelectionMode { case area, window }
+/// What the selection is for. Only a normal screenshot can switch to windows.
+enum SelectionPurpose { case capture, text, scrolling, timer }
 
 enum Selection: Equatable {
     /// In points from the top left of the display.
@@ -14,6 +16,7 @@ enum Selection: Equatable {
 @MainActor
 final class SelectionSession {
     private(set) var mode: SelectionMode
+    let purpose: SelectionPurpose
     let isFrozen: Bool
     let preferences: Preferences
     let windows: [WindowInfo]
@@ -22,24 +25,35 @@ final class SelectionSession {
     private var continuation: CheckedContinuation<Selection?, Never>?
     private static var current: SelectionSession?
 
-    static func run(mode: SelectionMode, stills: [CGDirectDisplayID: Capture], isFrozen: Bool, preferences: Preferences) async -> Selection? {
-        let session = SelectionSession(mode: mode, isFrozen: isFrozen, preferences: preferences)
+    static func run(mode: SelectionMode, purpose: SelectionPurpose = .capture, isFrozen: Bool, preferences: Preferences,
+                    stills: @escaping @Sendable () async throws -> [CGDirectDisplayID: Capture]) async throws -> (Selection, [CGDirectDisplayID: Capture])? {
+        // The windows are made while the screen is being captured, and shown together with the picture.
+        async let pictures = stills()
+        let session = SelectionSession(mode: mode, purpose: purpose, isFrozen: isFrozen, preferences: preferences)
         current = session
         defer { current = nil }
-        return await withCheckedContinuation { continuation in
-            session.continuation = continuation
-            session.show(stills)
+        session.makePanels()
+        let captures: [CGDirectDisplayID: Capture]
+        do { captures = try await pictures } catch {
+            session.closePanels()
+            throw error
         }
+        let selection = await withCheckedContinuation { continuation in
+            session.continuation = continuation
+            session.show(captures)
+        }
+        return selection.map { ($0, captures) }
     }
 
-    private init(mode: SelectionMode, isFrozen: Bool, preferences: Preferences) {
+    private init(mode: SelectionMode, purpose: SelectionPurpose, isFrozen: Bool, preferences: Preferences) {
         self.mode = mode
+        self.purpose = purpose
         self.isFrozen = isFrozen
         self.preferences = preferences
         windows = WindowInfo.onScreen()
     }
 
-    private func show(_ stills: [CGDirectDisplayID: Capture]) {
+    private func makePanels() {
         for screen in NSScreen.screens {
             let panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.isReleasedWhenClosed = false
@@ -50,10 +64,16 @@ final class SelectionSession {
             panel.isOpaque = false
             panel.hasShadow = false
             panel.acceptsMouseMovedEvents = true
-            panel.contentView = SelectionView(session: self, screen: screen, still: stills[screen.displayID])
+            panel.contentView = SelectionView(session: self, screen: screen)
             panel.setFrame(screen.frame, display: true)
-            panel.orderFrontRegardless()
             panels.append(panel)
+        }
+    }
+
+    private func show(_ stills: [CGDirectDisplayID: Capture]) {
+        for panel in panels {
+            (panel.contentView as? SelectionView)?.use(stills)
+            panel.orderFrontRegardless()
         }
         BackgroundCursor.allow()
         focus()
@@ -76,6 +96,7 @@ final class SelectionSession {
     }
 
     func switchMode() {
+        guard purpose == .capture else { return }
         mode = mode == .area ? .window : .area
         panels.forEach { ($0.contentView as? SelectionView)?.pointerMoved() }
     }
@@ -90,12 +111,16 @@ final class SelectionSession {
         self.continuation = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         NSCursor.arrow.set()
+        closePanels()
+        continuation.resume(returning: selection)
+    }
+
+    private func closePanels() {
         for panel in panels {
             panel.orderOut(nil)
             panel.contentView = nil
         }
         panels = []
-        continuation.resume(returning: selection)
     }
 }
 

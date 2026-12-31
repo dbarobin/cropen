@@ -8,7 +8,7 @@ final class SelectionView: NSView {
     private let displayID: CGDirectDisplayID
     private let origin: CGPoint
     private let scale: CGFloat
-    private let still: Capture?
+    private var still: Capture?
 
     private let dim = CAShapeLayer()
     private let border = CAShapeLayer()
@@ -26,17 +26,15 @@ final class SelectionView: NSView {
     private var lastPoint = CGPoint.zero
     var isDragging: Bool { area != nil }
 
-    init(session: SelectionSession, screen: NSScreen, still: Capture?) {
+    init(session: SelectionSession, screen: NSScreen) {
         self.session = session
         displayID = screen.displayID
         origin = CGDisplayBounds(screen.displayID).origin
-        scale = still.map { CGFloat($0.scale) } ?? screen.backingScaleFactor
-        self.still = still
+        scale = screen.backingScaleFactor
         super.init(frame: NSRect(origin: .zero, size: screen.frame.size))
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         guard let layer else { return }
-        if session.isFrozen { layer.contents = still?.image }
         dim.fillRule = .evenOdd
         dim.fillColor = NSColor(hex: 0x0B161A, alpha: 0.34).cgColor
         borderShade.fillColor = nil
@@ -61,6 +59,12 @@ final class SelectionView: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    /// The picture of this display, taken just before the overlay appears.
+    func use(_ stills: [CGDirectDisplayID: Capture]) {
+        still = stills[displayID]
+        if session.isFrozen { layer?.contents = still?.image }
+    }
+
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -114,6 +118,7 @@ final class SelectionView: NSView {
         guard let area else { return }
         // A click without dragging starts over.
         if area.pixelSize.width >= 4, area.pixelSize.height >= 4 { return session.finish(.area(displayID, area.rect)) }
+        if session.purpose == .timer { return session.finish(.area(displayID, bounds)) }
         self.area = nil
         update()
     }
@@ -130,6 +135,8 @@ final class SelectionView: NSView {
             case 53: session.finish(nil) // Escape
             case 49 where !event.isARepeat: // Space
                 if isDragging { movesArea = true; lastPoint = pointer } else { session.switchMode() }
+            case 36, 76: // Return takes the front window
+                if session.mode == .window, let front = session.windows.first(where: { !$0.isOwn }) { session.finish(.window(front.id, display: displayID, hidesShadow: event.modifierFlags.contains(.option))) }
             case 6: session.toggleMagnifier() // Z
             case 123: nudge(-step, 0)
             case 124: nudge(step, 0)
@@ -198,7 +205,7 @@ final class SelectionView: NSView {
 
         hintLabel.isHidden = !(hasPointer && area == nil)
         if !hintLabel.isHidden {
-            hintLabel.set(tr(session.mode == .area ? "select.areaHint" : "select.windowHint"), isNumeric: false)
+            hintLabel.set(tr(session.mode == .window ? "select.windowHint" : session.purpose.hint), isNumeric: false)
             hintLabel.position = CGPoint(x: (bounds.width - hintLabel.bounds.width) / 2, y: bounds.maxY - hintLabel.bounds.height - 40)
         }
 
@@ -209,6 +216,17 @@ final class SelectionView: NSView {
             if place.x + lens.bounds.width > bounds.maxX - 8 { place.x = point.x - 22 - lens.bounds.width }
             if place.y + lens.bounds.height > bounds.maxY - 8 { place.y = point.y - 22 - lens.bounds.height }
             lens.position = place
+        }
+    }
+}
+
+private extension SelectionPurpose {
+    var hint: String {
+        switch self {
+        case .capture: "select.areaHint"
+        case .text: "select.textHint"
+        case .scrolling: "select.scrollHint"
+        case .timer: "select.timerHint"
         }
     }
 }

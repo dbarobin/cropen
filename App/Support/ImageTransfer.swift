@@ -29,23 +29,66 @@ enum ImageSource {
 /// Finished images on their way out. Everything here is flat pixels.
 @MainActor
 enum Exporter {
-    private static func png(_ image: CGImage, _ scale: Double) async throws -> Data {
-        try await Task.detached(priority: .userInitiated) { try ImageFile.png(image, scale: scale) }.value
+    /// Tests use another one, to leave the clipboard of the user alone.
+    static var pasteboard = NSPasteboard.general
+
+    /// A file with the format, size and color space from the settings.
+    private static func encode(_ image: CGImage, _ scale: Double, format: ImageFormat, _ preferences: Preferences) async throws -> (data: Data, extension: String, scale: Double) {
+        let halves = preferences.savesAt1x && scale > 1, toSRGB = preferences.convertsToSRGB
+        return try await Task.detached(priority: .userInitiated) {
+            let image = try ImageFile.convert(image, factor: halves ? 1 / scale : 1, toSRGB: toSRGB), scale = halves ? 1 : scale
+            let file = try ImageFile.encode(image, scale: scale, format: format)
+            return (file.data, file.extension, scale)
+        }.value
     }
 
-    static func copy(_ image: CGImage, scale: Double) async throws {
-        let data = try await png(image, scale)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setData(data, forType: .png)
+    /// Without an extension.
+    private static func name(_ app: String?, _ scale: Double, _ preferences: Preferences) -> String {
+        FileNameTemplate.name(preferences.fileNameTemplate, app: app) + (preferences.addsScaleSuffix && scale > 1 ? "@\(Int(scale))x" : "")
     }
 
-    static func save(_ image: CGImage, scale: Double, app: String?, _ preferences: Preferences) async throws -> URL {
-        let data = try await png(image, scale), folder = preferences.folder
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = FileNameTemplate.freeURL(in: folder, name: FileNameTemplate.name(preferences.fileNameTemplate, app: app), extension: "png")
-        try data.write(to: url, options: .withoutOverwriting)
+    static func copy(_ image: CGImage, scale: Double, app: String?, _ preferences: Preferences) async throws {
+        let png = try await encode(image, scale, format: .png, preferences)
+        let file = preferences.copyMode == .fileAndImage ? try? await temporaryFile(image, scale: scale, app: app, preferences) : nil
+        // One item with both: Finder and chats take the file, editors take the image.
+        let item = NSPasteboardItem()
+        if let file { item.setString(file.absoluteString, forType: .fileURL) }
+        item.setData(png.data, forType: .png)
+        Exporter.pasteboard.clearContents()
+        Exporter.pasteboard.writeObjects([item])
+    }
+
+    private static let temporaryFolder = URL.cachesDirectory.appending(path: "io.github.dbarobin.cropen/Shared")
+
+    /// A copy to hand to other apps. These are removed after a day.
+    static func temporaryFile(_ image: CGImage, scale: Double, app: String?, _ preferences: Preferences) async throws -> URL {
+        let file = try await encode(image, scale, format: preferences.imageFormat, preferences)
+        let folder = temporaryFolder.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let url = folder.appending(path: name(app, file.scale, preferences) + "." + file.extension)
+        try file.data.write(to: url)
         return url
     }
 
-    static func write(_ image: CGImage, scale: Double, to url: URL) async throws { try await png(image, scale).write(to: url, options: .atomic) }
+    static func removeOldTemporaryFiles() {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: temporaryFolder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for folder in folders {
+            let date = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if date.timeIntervalSinceNow < -86_400 { try? FileManager.default.removeItem(at: folder) }
+        }
+    }
+
+    static func save(_ image: CGImage, scale: Double, app: String?, _ preferences: Preferences) async throws -> URL {
+        let file = try await encode(image, scale, format: preferences.imageFormat, preferences), folder = preferences.folder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = FileNameTemplate.freeURL(in: folder, name: name(app, file.scale, preferences), extension: file.extension)
+        try file.data.write(to: url, options: .withoutOverwriting)
+        return url
+    }
+
+    /// The extension the user typed decides on the format.
+    static func write(_ image: CGImage, scale: Double, to url: URL, _ preferences: Preferences) async throws {
+        let isJPEG = ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
+        try await encode(image, scale, format: isJPEG ? .jpeg : .png, preferences).data.write(to: url, options: .atomic)
+    }
 }

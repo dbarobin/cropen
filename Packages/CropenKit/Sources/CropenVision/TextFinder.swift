@@ -11,6 +11,18 @@ public struct SensitiveArea: Equatable, Sendable {
     public let rect: CGRect
 }
 
+public struct FoundText: Equatable, Sendable {
+    public let text: String
+    /// Whether it comes from a QR code or a barcode.
+    public let isCode: Bool
+
+    /// Web and mail addresses in the text.
+    public var links: [URL] {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url).filter { ["http", "https", "mailto"].contains($0.scheme?.lowercased()) }
+    }
+}
+
 /// Recognizes text on this Mac. Nothing leaves it.
 public enum TextFinder {
     /// The first recognition of a new build makes macOS compile the models, which takes about half a
@@ -37,12 +49,12 @@ public enum TextFinder {
     /// The English one gets those right, so both look for sensitive text.
     private static let passes = [["en-US"], ["zh-Hans", "en-US"]]
 
-    private static func recognize(_ image: CGImage, _ languages: [String]) throws -> [VNRecognizedTextObservation] {
+    private static func recognize(_ image: CGImage, _ languages: [String], corrects: Bool = false) throws -> [VNRecognizedTextObservation] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = languages
         // Correction turns keys and addresses into words.
-        request.usesLanguageCorrection = false
+        request.usesLanguageCorrection = corrects
         try VNImageRequestHandler(cgImage: image).perform([request])
         return request.results ?? []
     }
@@ -56,6 +68,54 @@ public enum TextFinder {
         }
         return starts(height).flatMap { y in
             starts(width).map { x in CGRect(x: x, y: y, width: min(side, width), height: min(side, height)) }
+        }
+    }
+
+    /// The text of an image, or the contents of the QR codes and barcodes in it.
+    public static func text(in image: CGImage, language: TextLanguage, keepsLineBreaks: Bool) async throws -> FoundText {
+        try await Task.detached(priority: .userInitiated) {
+            let codes = VNDetectBarcodesRequest()
+            try? VNImageRequestHandler(cgImage: image).perform([codes])
+            let contents = (codes.results ?? []).compactMap(\.payloadStringValue)
+            if !contents.isEmpty { return FoundText(text: contents.joined(separator: "\n"), isCode: true) }
+
+            func lines(_ languages: [String]) throws -> [String] { try recognize(image, languages, corrects: true).compactMap { $0.topCandidates(1).first?.string } }
+            let found: [String]
+            switch language {
+            case .english: found = try lines(["en-US"])
+            case .chinese: found = try lines(["zh-Hans", "en-US"])
+            case .automatic:
+                // The English model reads Latin text better, but makes nonsense of Chinese.
+                let mixed = try recognize(image, ["zh-Hans", "en-US"], corrects: true), english = try recognize(image, ["en-US"], corrects: true)
+                func text(_ line: VNRecognizedTextObservation) -> String { line.topCandidates(1).first?.string ?? "" }
+                func hasChinese(_ line: VNRecognizedTextObservation) -> Bool { text(line).unicodeScalars.contains(where: isChinese) }
+                if !mixed.contains(where: hasChinese) { found = english.map(text) } else {
+                    // Take the lines without Chinese from the English model, where both saw the same line.
+                    found = mixed.map { line in
+                        guard !hasChinese(line) else { return text(line) }
+                        let box = line.boundingBox
+                        let same = english.first {
+                            let common = $0.boundingBox.intersection(box)
+                            return !common.isNull && common.width * common.height > 0.6 * max(box.width * box.height, $0.boundingBox.width * $0.boundingBox.height)
+                        }
+                        return same.map(text) ?? text(line)
+                    }
+                }
+            }
+            return FoundText(text: keepsLineBreaks ? found.joined(separator: "\n") : join(found), isCode: false)
+        }.value
+    }
+
+    private static func isChinese(_ scalar: Unicode.Scalar) -> Bool { (0x3400...0x9FFF).contains(scalar.value) }
+
+    /// One paragraph. Chinese needs no space where a line ended.
+    static func join(_ lines: [String]) -> String {
+        lines.reduce(into: "") { result, line in
+            if let end = result.unicodeScalars.last, let start = line.unicodeScalars.first {
+                let isWide = { (scalar: Unicode.Scalar) in isChinese(scalar) || (0x3000...0x303F).contains(scalar.value) || (0xFF00...0xFFEF).contains(scalar.value) }
+                if !isWide(end) || !isWide(start) { result += " " }
+            }
+            result += line
         }
     }
 

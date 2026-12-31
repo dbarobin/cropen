@@ -12,18 +12,18 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private let model: AppModel
     private let content: EditorContentView
 
-    init(model: AppModel, capture: Capture?) {
+    init(model: AppModel, shot: Shot?) {
         self.model = model
         editor = EditorModel(preferences: model.preferences, recognition: model.recognition)
         content = EditorContentView(editor: editor)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         super.init(window: window)
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.backgroundColor = Theme.windowNS
-        window.contentMinSize = NSSize(width: 720, height: 440)
+        window.contentMinSize = NSSize(width: 920, height: 440)
         window.tabbingMode = .disallowed
         window.delegate = self
         window.contentView = content
@@ -32,7 +32,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         content.onOpen = { [weak model] in model?.chooseFile() }
         followLanguage()
         place(window.frame.size)
-        if let capture { load(capture) }
+        editor.loadWallpaper = { [weak model] in await model?.wallpaper() }
+        if let shot { load(shot) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -61,19 +62,19 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         content.focusCanvas()
     }
 
-    func load(_ capture: Capture) {
-        editor.load(capture)
-        resize(for: capture)
+    func load(_ shot: Shot) {
+        editor.load(shot)
+        resize(for: editor.visibleArea.size)
         content.showImage()
     }
 
     /// Large enough for the image at its real size, when the screen allows it.
-    private func resize(for capture: Capture) {
+    private func resize(for image: CGSize) {
         guard let screen = NSScreen.underPointer else { return }
-        let area = screen.visibleFrame, margin = CanvasScrollView.margin
-        let width = Double(capture.image.width) / screen.backingScaleFactor + margin.left + margin.right
-        let height = Double(capture.image.height) / screen.backingScaleFactor + margin.top + margin.bottom + 32 + 52
-        let size = NSSize(width: min(max(width, 760), area.width * 0.86), height: min(max(height, 520), area.height * 0.88))
+        let area = screen.visibleFrame, margin = CanvasScrollView.standardMargin
+        let width = image.width / screen.backingScaleFactor + margin.left + margin.right
+        let height = image.height / screen.backingScaleFactor + margin.top + margin.bottom + 32 + 52
+        let size = NSSize(width: min(max(width, 940), area.width * 0.86), height: min(max(height, 520), area.height * 0.88))
         place(size)
     }
 
@@ -88,48 +89,73 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     private func receive(_ pasteboard: NSPasteboard) -> Bool {
         guard let capture = ImageSource.read(pasteboard) else { return false }
         // Never replace an image someone is working on.
-        if editor.capture == nil { load(capture); present() } else { model.edit(capture) }
+        let shot = Shot(capture: capture)
+        if editor.capture == nil { load(shot); present() } else { model.edit(shot) }
         return true
     }
 
     @objc func paste(_ sender: Any?) {
-        if !receive(.general) { model.toast.show(tr("error.clipboard"), symbol: "clipboard", isWarning: true) }
+        if !receive(Exporter.pasteboard) { model.toast.show(tr("error.clipboard"), symbol: "clipboard", isWarning: true) }
     }
 
     // Not named undo, because NSWindow has a method of that name that comes first.
-    @objc func undoEdit(_ sender: Any?) { editor.undo() }
-    @objc func redoEdit(_ sender: Any?) { editor.redo() }
+    @objc func undoEdit(_ sender: Any?) { if let box = window?.firstResponder as? TextBox { box.undoManager(for: box)?.undo() } else { editor.undo() } }
+    @objc func redoEdit(_ sender: Any?) { if let box = window?.firstResponder as? TextBox { box.undoManager(for: box)?.redo() } else { editor.redo() } }
+    @objc func duplicate(_ sender: Any?) { editor.duplicateSelection() }
+    @objc func olderImage(_ sender: Any?) { model.step(from: self, by: 1) }
+    @objc func newerImage(_ sender: Any?) { model.step(from: self, by: -1) }
     @objc func zoomIn(_ sender: Any?) { content.scroll.zoom(to: content.scroll.magnification * 1.25) }
     @objc func zoomOut(_ sender: Any?) { content.scroll.zoom(to: content.scroll.magnification / 1.25) }
     @objc func actualSize(_ sender: Any?) { content.scroll.zoom(to: 1 / (window?.backingScaleFactor ?? 2)) }
     @objc func fit(_ sender: Any?) { content.scroll.zoomToFit() }
     @objc func copy(_ sender: Any?) { Task { _ = await copyImage() } }
 
+    func copyColor(_ color: InkColor) {
+        Exporter.pasteboard.clearContents()
+        Exporter.pasteboard.setString(color.hex, forType: .string)
+        model.toast.show(tr("toast.color", color.hex), symbol: "eyedropper")
+    }
+
+    /// What Escape does when there is nothing to deselect.
+    func escape() {
+        guard editor.capture != nil, model.preferences.escapeAction != .close else { return window?.performClose(nil) ?? () }
+        let copies = model.preferences.escapeAction == .copy
+        Task { if copies ? await copyImage() : await save() { close() } }
+    }
+
+    @objc func pinImage(_ sender: Any?) {
+        content.finishTyping()
+        guard let shot = editor.shot else { return }
+        model.pin(shot)
+    }
+
     private func copyImage() async -> Bool {
         await export { image, capture in
-            try await Exporter.copy(image, scale: capture.scale)
+            try await Exporter.copy(image, scale: capture.scale, app: capture.appName, self.model.preferences)
             return tr("toast.copied")
         }
     }
 
-    @objc func saveImage(_ sender: Any?) {
-        Task {
-            await export { image, capture in
-                tr("toast.saved", try await Exporter.save(image, scale: capture.scale, app: capture.appName, self.model.preferences).lastPathComponent)
-            }
+    @objc func saveImage(_ sender: Any?) { Task { await save() } }
+
+    @discardableResult
+    private func save() async -> Bool {
+        await export { image, capture in
+            tr("toast.saved", try await Exporter.save(image, scale: capture.scale, app: capture.appName, self.model.preferences).lastPathComponent)
         }
     }
 
     @objc func saveImageAs(_ sender: Any?) {
         guard let window, editor.capture != nil else { return }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = FileNameTemplate.name(model.preferences.fileNameTemplate, app: editor.capture?.appName) + ".png"
+        panel.allowedContentTypes = model.preferences.imageFormat == .jpeg ? [.jpeg, .png] : [.png, .jpeg]
+        panel.nameFieldStringValue = FileNameTemplate.name(model.preferences.fileNameTemplate, app: editor.capture?.appName)
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
+                guard let preferences = self?.model.preferences else { return }
                 await self?.export { image, capture in
-                    try await Exporter.write(image, scale: capture.scale, to: url)
+                    try await Exporter.write(image, scale: capture.scale, to: url, preferences)
                     return tr("toast.saved", url.lastPathComponent)
                 }
             }
@@ -139,11 +165,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     @discardableResult
     private func export(_ send: (CGImage, Capture) async throws -> String) async -> Bool {
         do {
-            let redactions = editor.hasUnsavedEdits ? editor.document.redactions.count : 0
-            guard let capture = editor.capture, let image = try await editor.render() else { return false }
-            let message = try await send(image, capture)
+            content.finishTyping()
+            let redactions = editor.newRedactions
+            guard let shot = editor.shot, let image = try await editor.render() else { return false }
+            let message = try await send(image, shot.capture)
             model.preferences.redactionCount += redactions
-            editor.markExported()
+            if editor.shotID == shot.id { editor.markExported(shot.document) }
+            model.changed(shot)
             model.toast.show(message, symbol: "checkmark")
             return true
         } catch {
@@ -156,6 +184,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         switch item.action {
         case #selector(undoEdit(_:)): editor.canUndo
         case #selector(redoEdit(_:)): editor.canRedo
+        case #selector(duplicate(_:)): !editor.selection.isEmpty
         case #selector(paste(_:)): true
         default: editor.capture != nil
         }
@@ -164,6 +193,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
     // MARK: Window
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        content.finishTyping()
         guard editor.hasUnsavedEdits else { return true }
         switch model.dialogs.choose(title: tr("close.title"), message: tr("close.message"), buttons: [tr("close.copy"), tr("close.discard")]) {
         case 0:
@@ -186,7 +216,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSTool
         let item = NSToolbarItem(itemIdentifier: identifier)
         switch identifier {
         case .tools: item.view = NSHostingView(rootView: EditorToolbar(editor: editor))
-        case .actions: item.view = NSHostingView(rootView: EditorActions(editor: editor, save: { [weak self] in self?.saveImage(nil) }, copy: { [weak self] in self?.copy(nil) }))
+        case .actions: item.view = NSHostingView(rootView: EditorActions(editor: editor, pin: { [weak self] in self?.pinImage(nil) }, save: { [weak self] in self?.saveImage(nil) }, copy: { [weak self] in self?.copy(nil) }))
         default: return nil
         }
         item.isBordered = false
@@ -207,7 +237,7 @@ final class EditorContentView: NSView {
     private let editor: EditorModel
     private let canvas: CanvasView
     private let checkerboard = CheckerboardView()
-    private let options: NSHostingView<EditorOptions>
+    private let options: OptionsHost
     private var status: NSHostingView<EditorStatusBar>?
     private var welcome: NSHostingView<EditorWelcome>?
     private var isTargeted = false { didSet { if oldValue != isTargeted { updateWelcome() } } }
@@ -216,9 +246,10 @@ final class EditorContentView: NSView {
         self.editor = editor
         canvas = CanvasView(editor: editor)
         scroll = CanvasScrollView(canvas: canvas)
-        options = NSHostingView(rootView: EditorOptions(editor: editor))
+        options = OptionsHost(rootView: EditorOptions(editor: editor))
         super.init(frame: NSRect(x: 0, y: 0, width: 880, height: 600))
         scroll.onZoom = { [weak editor] in editor?.zoom = $0 }
+        canvas.onResize = { [weak self] in self?.scroll.refit() }
         registerForDraggedTypes(ImageSource.types)
         let welcome = NSHostingView(rootView: makeWelcome())
         self.welcome = welcome
@@ -246,6 +277,7 @@ final class EditorContentView: NSView {
         scroll.zoomToFit()
     }
 
+    func finishTyping() { canvas.finishTyping() }
     func focusCanvas() { if editor.capture != nil { window?.makeFirstResponder(canvas) } }
 
     override func viewDidChangeBackingProperties() {
@@ -263,6 +295,7 @@ final class EditorContentView: NSView {
         checkerboard.frame = NSRect(x: 0, y: bar, width: bounds.width, height: bounds.height - bar)
         scroll.frame = checkerboard.frame
         let size = options.fittingSize
+        scroll.setBottomMargin(max(size.height - 14, CanvasScrollView.standardMargin.bottom))
         options.frame = NSRect(x: ((bounds.width - size.width) / 2).rounded(), y: bar - 6, width: size.width, height: size.height)
     }
 
@@ -272,4 +305,12 @@ final class EditorContentView: NSView {
     override func draggingExited(_ sender: (any NSDraggingInfo)?) { isTargeted = false }
     override func draggingEnded(_ sender: any NSDraggingInfo) { isTargeted = false }
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool { onDrop(sender.draggingPasteboard) }
+}
+
+/// Tells the editor to make room when the options get wider or higher.
+final class OptionsHost: NSHostingView<EditorOptions> {
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        superview?.needsLayout = true
+    }
 }

@@ -3,32 +3,47 @@ import SwiftUI
 
 /// The tools in the title bar.
 struct EditorToolbar: View {
-    let editor: EditorModel
+    @Bindable var editor: EditorModel
 
     var body: some View {
-        HStack(spacing: 2) {
-            IconButton(title: tr("tool.select") + "  V", symbol: "cursorarrow", isSelected: editor.tool == .select) { editor.tool = .select }
-            Rectangle().fill(Theme.hairline).frame(width: 1, height: 18).padding(.horizontal, 6)
+        HStack(spacing: 0) {
+            ForEach(EditorTool.groups, id: \.self) { group in
+                ForEach(group, id: \.self) { tool in
+                    IconButton(title: tool.title + "  " + tool.key, symbol: tool.symbol, isSelected: editor.tool == tool && !editor.showsBackdrop, width: 28) { editor.tool = tool }
+                }
+                ToolbarLine()
+            }
             ForEach(RedactionKind.allCases, id: \.self) { kind in
-                IconButton(title: kind.title + "  " + kind.key, symbol: kind.symbol, isSelected: editor.tool == .redact && editor.preferences.redactionKind == kind) {
+                IconButton(title: kind.title + "  " + kind.key, symbol: kind.symbol, isSelected: editor.tool == .redact && editor.preferences.redactionKind == kind && !editor.showsBackdrop, width: 28) {
                     editor.selection = []
                     editor.tool = .redact
                     editor.choose(kind)
                 }
             }
+            ToolbarLine()
+            IconButton(title: tr("tool.backdrop"), symbol: "photo.on.rectangle.angled", isSelected: editor.showsBackdrop, width: 28) {
+                let shows = !editor.showsBackdrop
+                if shows { editor.tool = .select; editor.selection = [] }
+                editor.showsBackdrop = shows
+            }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 2)
         .disabled(editor.capture == nil)
         .opacity(editor.capture == nil ? 0.45 : 1)
     }
 }
 
+private struct ToolbarLine: View {
+    var body: some View { Rectangle().fill(Theme.hairline).frame(width: 1, height: 18).padding(.horizontal, 5) }
+}
+
 struct EditorActions: View {
     let editor: EditorModel
-    let save: () -> Void, copy: () -> Void
+    let pin: () -> Void, save: () -> Void, copy: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
+            IconButton(title: tr("editor.pin") + "  ⌘P", symbol: "pin", action: pin)
             IconButton(title: tr("editor.save") + "  ⌘S", symbol: "square.and.arrow.down", action: save)
             Button(action: copy) { Label(tr("editor.copy"), systemImage: "doc.on.doc") }
                 .buttonStyle(CropenButtonStyle(kind: .primary))
@@ -58,55 +73,6 @@ extension RedactionKind {
     }
 }
 
-/// The options of the current tool, floating above the bottom of the canvas.
-struct EditorOptions: View {
-    let editor: EditorModel
-
-    var body: some View {
-        HStack(spacing: 10) {
-            SegmentedControl(items: RedactionKind.allCases.map { ($0, $0.title) }, selection: editor.kind) { editor.choose($0) }
-            line
-            if editor.kind == .blackout {
-                HStack(spacing: 6) {
-                    ForEach([InkColor.black, .graphite, .white, .pine, .cobalt, .amber], id: \.self) { swatch($0) }
-                }
-            } else {
-                Text(tr(editor.kind == .blur ? "redact.radius" : "redact.block")).font(.system(size: 12)).foregroundStyle(Theme.text2)
-                ValueSlider(title: tr("redact.block"), value: editor.strength, range: editor.kind.strengthRange, width: 90, change: editor.setStrength) {
-                    if $0 { editor.beginGesture() } else { editor.endGesture() }
-                }
-            }
-            line
-            if !editor.selection.isEmpty {
-                IconButton(title: tr("editor.delete"), symbol: "trash") { editor.deleteSelection() }
-            }
-            Button { editor.redactAutomatically() } label: { Label(tr("redact.smart"), systemImage: "wand.and.stars") }
-                .buttonStyle(CropenButtonStyle(kind: .soft))
-                .disabled(editor.scan == .running)
-                .help(tr("redact.smart.help") + "  R")
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 44)
-        .floating()
-        .padding(24)
-        .fixedSize()
-    }
-
-    private var line: some View { Rectangle().fill(Theme.hairline).frame(width: 1, height: 18) }
-
-    private func swatch(_ color: InkColor) -> some View {
-        Button { editor.setColor(color) } label: {
-            Circle().fill(Color(cgColor: color.cgColor)).overlay(Circle().strokeBorder(Theme.hairline)).frame(width: 16, height: 16)
-                .padding(3)
-                .overlay { if editor.color == color { Circle().strokeBorder(Theme.accent, lineWidth: 1.5) } }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(format: "#%02X%02X%02X", Int(color.red * 255), Int(color.green * 255), Int(color.blue * 255)))
-        .accessibilityAddTraits(editor.color == color ? .isSelected : [])
-    }
-}
-
 struct EditorStatusBar: View {
     let editor: EditorModel
     /// Screen pixels per point, so that 100% means one image pixel on one screen pixel.
@@ -116,7 +82,7 @@ struct EditorStatusBar: View {
     var body: some View {
         ZStack {
             HStack {
-                if let image = editor.capture?.image { Text(verbatim: "\(image.width) × \(image.height) px").font(Theme.number) }
+                if let size = editor.layout?.outer.size { Text(verbatim: "\(Int(size.width)) × \(Int(size.height)) px").font(Theme.number) }
                 Spacer()
                 if editor.capture != nil {
                     Menu {

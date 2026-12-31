@@ -5,10 +5,18 @@ public enum AppLanguage: String, CaseIterable, Sendable { case system, en, zhHan
 public enum AppAppearance: String, CaseIterable, Sendable { case system, light, dark }
 public enum MenuBarIcon: String, CaseIterable, Sendable { case crop, pen, letter }
 public enum WindowBackdrop: String, CaseIterable, Sendable { case wallpaper, transparent, solid, trimmed }
-public enum AfterCapture: String, CaseIterable, Sendable { case edit, copy, save }
+public enum AfterCapture: String, CaseIterable, Sendable { case overlay, edit, copy, save, pin }
+public enum ScreenSide: String, CaseIterable, Sendable { case left, right }
+public enum ImageFormat: String, CaseIterable, Sendable { case png, jpeg, auto }
+public enum CopyMode: String, CaseIterable, Sendable { case fileAndImage, image }
+public enum EscapeAction: String, CaseIterable, Sendable { case close, copy, save }
+public enum TextLanguage: String, CaseIterable, Sendable { case automatic, chinese, english }
+
+/// How long screenshots stay in the history, in days.
+public enum Retention: Int, CaseIterable, Sendable { case never = 0, day = 1, threeDays = 3, week = 7, month = 30 }
 
 /// Everything that can be started from the menu bar or with a global shortcut.
-public enum AppAction: String, CaseIterable, Codable, Sendable { case area, window, fullscreen, repeatArea, clipboard }
+public enum AppAction: String, CaseIterable, Codable, Sendable { case allInOne, area, window, fullscreen, repeatArea, scrolling, text, timer, clipboard, pinClipboard, history, restoreLast }
 
 /// A global shortcut: a virtual key code and Carbon modifier flags.
 public struct KeyCombo: Codable, Hashable, Sendable {
@@ -57,6 +65,54 @@ public final class Preferences {
     public var pixelateBlock: Double { didSet { save(pixelateBlock, "pixelateBlock") } }
     public var blurRadius: Double { didSet { save(blurRadius, "blurRadius") } }
 
+    public var inkColor: InkColor { didSet { save(try? JSONEncoder().encode(inkColor), "inkColor") } }
+    public var highlightColor: InkColor { didSet { save(try? JSONEncoder().encode(highlightColor), "highlightColor") } }
+    /// In points.
+    public var inkWidth: Double { didSet { save(inkWidth, "inkWidth") } }
+    public var textSize: Double { didSet { save(textSize, "textSize") } }
+    public var textPlate: Bool { didSet { save(textPlate, "textPlate") } }
+    public var fillsShapes: Bool { didSet { save(fillsShapes, "fillsShapes") } }
+    /// In points. 0 makes square corners.
+    public var shapeRadius: Double { didSet { save(shapeRadius, "shapeRadius") } }
+    public var inkShadow: Bool { didSet { save(inkShadow, "inkShadow") } }
+    public var growsCanvas: Bool { didSet { save(growsCanvas, "growsCanvas") } }
+    public var backdropPresets: [Backdrop] { didSet { save(try? JSONEncoder().encode(backdropPresets), "backdropPresets") } }
+    /// Applied to every new screenshot.
+    public var defaultBackdrop: Backdrop? { didSet { save(defaultBackdrop.flatMap { try? JSONEncoder().encode($0) }, "defaultBackdrop") } }
+    public var escapeAction: EscapeAction { didSet { save(escapeAction.rawValue, "escapeAction") } }
+
+    public var overlaySide: ScreenSide { didSet { save(overlaySide.rawValue, "overlaySide") } }
+    /// The width of a thumbnail in points.
+    public var overlayWidth: Double { didSet { save(overlayWidth, "overlayWidth") } }
+    public var overlayFollowsPointer: Bool { didSet { save(overlayFollowsPointer, "overlayFollowsPointer") } }
+    /// In seconds. 0 keeps thumbnails until they are closed.
+    public var overlayTimeout: Int { didSet { save(overlayTimeout, "overlayTimeout") } }
+    public var overlaySavesOnTimeout: Bool { didSet { save(overlaySavesOnTimeout, "overlaySavesOnTimeout") } }
+    public var overlayClosesAfterDrag: Bool { didSet { save(overlayClosesAfterDrag, "overlayClosesAfterDrag") } }
+    public var pinRounded: Bool { didSet { save(pinRounded, "pinRounded") } }
+    public var pinShadow: Bool { didSet { save(pinShadow, "pinShadow") } }
+    public var pinBorder: Bool { didSet { save(pinBorder, "pinBorder") } }
+
+    /// In seconds.
+    public var timerDelay: Int { didSet { save(timerDelay, "timerDelay") } }
+    /// In pixels.
+    public var scrollMaxHeight: Int { didSet { save(scrollMaxHeight, "scrollMaxHeight") } }
+    /// The part of the area to move at a time, from 0 to 1.
+    public var scrollSpeed: Double { didSet { save(scrollSpeed, "scrollSpeed") } }
+    public var scrollReversed: Bool { didSet { save(scrollReversed, "scrollReversed") } }
+    public var textLanguage: TextLanguage { didSet { save(textLanguage.rawValue, "textLanguage") } }
+    public var keepsLineBreaks: Bool { didSet { save(keepsLineBreaks, "keepsLineBreaks") } }
+    public var detectsLinks: Bool { didSet { save(detectsLinks, "detectsLinks") } }
+
+    public var retention: Retention { didSet { save(retention.rawValue, "retention") } }
+    /// Burns redactions into the images of the history, so that what they cover is not kept.
+    public var historyRedactedOnly: Bool { didSet { save(historyRedactedOnly, "historyRedactedOnly") } }
+
+    public var imageFormat: ImageFormat { didSet { save(imageFormat.rawValue, "imageFormat") } }
+    public var savesAt1x: Bool { didSet { save(savesAt1x, "savesAt1x") } }
+    public var addsScaleSuffix: Bool { didSet { save(addsScaleSuffix, "addsScaleSuffix") } }
+    public var convertsToSRGB: Bool { didSet { save(convertsToSRGB, "convertsToSRGB") } }
+    public var copyMode: CopyMode { didSet { save(copyMode.rawValue, "copyMode") } }
     public var folder: URL { didSet { save(folder.path(percentEncoded: false), "folder") } }
     public var fileNameTemplate: String { didSet { save(fileNameTemplate, "fileNameTemplate") } }
     public private(set) var shortcuts: [AppAction: KeyCombo] {
@@ -73,6 +129,10 @@ public final class Preferences {
     public static let defaultShortcuts: [AppAction: KeyCombo] = {
         let controlShift: UInt32 = 4096 | 512
         return [
+            .allInOne: KeyCombo(keyCode: 18, modifiers: controlShift), // 1
+            .text: KeyCombo(keyCode: 19, modifiers: controlShift), // 2
+            .scrolling: KeyCombo(keyCode: 22, modifiers: controlShift), // 6
+            .history: KeyCombo(keyCode: 4, modifiers: controlShift), // H
             .fullscreen: KeyCombo(keyCode: 20, modifiers: controlShift), // 3
             .area: KeyCombo(keyCode: 21, modifiers: controlShift), // 4
             .window: KeyCombo(keyCode: 23, modifiers: controlShift), // 5
@@ -98,7 +158,7 @@ public final class Preferences {
         showsMenuBarIcon = flag("showsMenuBarIcon", true)
         showsDockIcon = flag("showsDockIcon", false)
         playsSound = flag("playsSound", true)
-        afterCapture = defaults.stringArray(forKey: "afterCapture").map { Set($0.compactMap(AfterCapture.init)) } ?? [.edit]
+        afterCapture = defaults.stringArray(forKey: "afterCapture").map { Set($0.compactMap(AfterCapture.init)) } ?? [.overlay]
         freezesScreen = flag("freezesScreen", true)
         showsMagnifier = flag("showsMagnifier", true)
         showsCursor = flag("showsCursor", false)
@@ -109,6 +169,42 @@ public final class Preferences {
         redactionKind = value("redactionKind", .pixelate)
         pixelateBlock = number("pixelateBlock", 10, RedactionKind.pixelate.strengthRange)
         blurRadius = number("blurRadius", 10, RedactionKind.blur.strengthRange)
+        func decoded<T: Decodable>(_ key: String, _ type: T.Type) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) } }
+        inkColor = decoded("inkColor", InkColor.self) ?? .cobalt
+        highlightColor = decoded("highlightColor", InkColor.self) ?? InkColor(hex: 0xFFD24A)
+        inkWidth = number("inkWidth", 4, 1...20)
+        textSize = number("textSize", 20, 10...96)
+        textPlate = flag("textPlate", false)
+        fillsShapes = flag("fillsShapes", false)
+        shapeRadius = number("shapeRadius", 6, 0...40)
+        inkShadow = flag("inkShadow", true)
+        growsCanvas = flag("growsCanvas", true)
+        backdropPresets = decoded("backdropPresets", [Backdrop].self) ?? []
+        defaultBackdrop = decoded("defaultBackdrop", Backdrop.self)
+        escapeAction = value("escapeAction", .close)
+        overlaySide = value("overlaySide", .left)
+        overlayWidth = number("overlayWidth", 216, 160...320)
+        overlayFollowsPointer = flag("overlayFollowsPointer", true)
+        overlayTimeout = defaults.integer(forKey: "overlayTimeout")
+        overlaySavesOnTimeout = flag("overlaySavesOnTimeout", false)
+        overlayClosesAfterDrag = flag("overlayClosesAfterDrag", true)
+        pinRounded = flag("pinRounded", true)
+        pinShadow = flag("pinShadow", true)
+        pinBorder = flag("pinBorder", true)
+        timerDelay = Int(number("timerDelay", 5, 1...60))
+        scrollMaxHeight = Int(number("scrollMaxHeight", 20_000, 2_000...60_000))
+        scrollSpeed = number("scrollSpeed", 0.5, 0.2...0.8)
+        scrollReversed = flag("scrollReversed", false)
+        textLanguage = value("textLanguage", .automatic)
+        keepsLineBreaks = flag("keepsLineBreaks", true)
+        detectsLinks = flag("detectsLinks", true)
+        retention = (defaults.object(forKey: "retention") as? Int).flatMap(Retention.init) ?? .week
+        historyRedactedOnly = flag("historyRedactedOnly", false)
+        imageFormat = value("imageFormat", .png)
+        savesAt1x = flag("savesAt1x", false)
+        addsScaleSuffix = flag("addsScaleSuffix", false)
+        convertsToSRGB = flag("convertsToSRGB", false)
+        copyMode = value("copyMode", .fileAndImage)
         folder = defaults.string(forKey: "folder").map { URL(filePath: $0) } ?? Self.defaultFolder
         fileNameTemplate = defaults.string(forKey: "fileNameTemplate") ?? FileNameTemplate.standard
         shortcuts = defaults.data(forKey: "shortcuts").flatMap { try? JSONDecoder().decode([String: KeyCombo].self, from: $0) }
@@ -121,6 +217,8 @@ public final class Preferences {
 
     private func save(_ value: Any?, _ key: String) { defaults.set(value, forKey: key) }
 
+    public func owner(of combo: KeyCombo) -> AppAction? { shortcuts.first { $0.value == combo }?.key }
+    public func restoreDefaultShortcuts() { shortcuts = Self.defaultShortcuts }
     public func setShortcut(_ combo: KeyCombo?, for action: AppAction) { shortcuts[action] = combo }
 
     /// The style for a new redaction, sized for a screenshot with this many pixels per point.

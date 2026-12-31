@@ -62,6 +62,7 @@ private struct CompactLabel: LabelStyle {
 struct IconButton: View {
     let title: String, symbol: String
     var isSelected = false
+    var width: CGFloat = 32
     let action: () -> Void
     @State private var isHovered = false
 
@@ -70,7 +71,7 @@ struct IconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(isSelected ? Theme.accent : Theme.text2)
-                .frame(width: 32, height: 28)
+                .frame(width: width, height: 28)
                 .background(isSelected ? Theme.accentSoft : isHovered ? Theme.trough : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
@@ -79,6 +80,18 @@ struct IconButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A button that stays pressed.
+struct ToggleChip: View {
+    let title: String, isOn: Bool
+    let action: (Bool) -> Void
+
+    var body: some View {
+        Button(title) { action(!isOn) }
+            .buttonStyle(CropenButtonStyle(kind: isOn ? .soft : .normal))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -155,6 +168,8 @@ struct ValueSlider: View {
     let range: ClosedRange<Double>
     var unit = "pt"
     var width: CGFloat = 110
+    /// Shown in place of the value.
+    var text: String?
     let change: (Double) -> Void
     var editing: (Bool) -> Void = { _ in }
 
@@ -165,7 +180,7 @@ struct ValueSlider: View {
                 .controlSize(.small)
                 .tint(Theme.accent)
                 .frame(width: width)
-            Text(verbatim: "\(Int(value.rounded())) \(unit)").font(Theme.number).foregroundStyle(Theme.text2).frame(width: 48, alignment: .trailing)
+            Text(verbatim: text ?? "\(Int(value.rounded())) \(unit)").font(Theme.number).foregroundStyle(Theme.text2).lineLimit(1).fixedSize().frame(minWidth: 48, alignment: .trailing)
         }
     }
 }

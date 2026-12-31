@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+@testable import CropenCapture
 @testable import CropenCore
 @testable import CropenRender
 @testable import CropenVision
@@ -168,4 +169,162 @@ private func found(_ text: String, certain: Bool = true) -> [String] {
         #expect(tiles.allSatisfy { $0.maxX <= Double(width) && $0.maxY <= Double(height) })
         for x in stride(from: 0, to: width, by: 97) { for y in stride(from: 0, to: height, by: 97) { #expect(tiles.contains { $0.contains(CGPoint(x: x, y: y)) }) } }
     }
+}
+
+@Suite struct AnnotationTests {
+    let style = InkStyle(color: .cobalt, width: 4)
+
+    static let shapes: [Annotation.Shape] = [
+        .arrow(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 80, y: 60)), .line(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 80, y: 60)),
+        .rectangle(CGRect(x: 20, y: 20, width: 60, height: 40), radius: 6), .ellipse(CGRect(x: 20, y: 20, width: 60, height: 40)),
+        .text("Hi 你好", origin: CGPoint(x: 20, y: 20), size: 20, plate: true), .step(3, center: CGPoint(x: 50, y: 40), radius: 14),
+        .highlight([CGPoint(x: 20, y: 30), CGPoint(x: 50, y: 32), CGPoint(x: 80, y: 30)]), .freehand([CGPoint(x: 20, y: 30), CGPoint(x: 50, y: 50), CGPoint(x: 80, y: 30)]),
+        .spotlight(CGRect(x: 20, y: 20, width: 60, height: 40)), .ruler(from: CGPoint(x: 20, y: 40), to: CGPoint(x: 80, y: 40)),
+    ]
+
+    private func white(_ width: Int, _ height: Int) -> CGImage {
+        let context = try! Renderer.bitmap(width, height, Renderer.sRGB)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
+    @Test(arguments: shapes) func drawsMovesAndHits(_ shape: Annotation.Shape) throws {
+        var annotation = Annotation(shape: shape, style: style)
+        let before = annotation.bounds
+        let pixels = RendererTests.pixels(try Renderer.render(Document(annotations: [annotation]), on: white(120, 90)))
+        #expect(pixels.count == 90 && pixels.joined().contains { $0 != 0xFFFF_FFFF })
+        #expect(annotation.isHit(CGPoint(x: before.minX, y: before.midY), slack: 60))
+        #expect(!annotation.isHit(CGPoint(x: 400, y: 400), slack: 4))
+        annotation.move(by: CGVector(dx: 10, dy: -5))
+        #expect(abs(annotation.bounds.minX - before.minX - 10) < 0.01 && abs(annotation.bounds.minY - before.minY + 5) < 0.01)
+        #expect(try JSONDecoder().decode(Annotation.self, from: JSONEncoder().encode(annotation)) == annotation)
+    }
+
+    @Test func resizesIntoTheFrame() {
+        for shape in Self.shapes {
+            var annotation = Annotation(shape: shape, style: style)
+            let old = annotation.bounds, new = CGRect(x: 0, y: 0, width: old.width * 2, height: old.height * 2)
+            annotation.resize(from: old, to: new)
+            #expect(abs(annotation.bounds.width - new.width) < 4 && abs(annotation.bounds.height - new.height) < 0.01)
+        }
+    }
+
+    @Test func cropsAndGrows() throws {
+        let image = RendererTests.noise(100, 80), before = RendererTests.pixels(image)
+        var document = Document()
+        document.crop = CGRect(x: 10, y: 20, width: 50, height: 30)
+        let after = RendererTests.pixels(try Renderer.render(document, on: image))
+        #expect(after.count == 30 && after[0].count == 50 && after[0][0] == before[20][10] && after[29][49] == before[49][59])
+        document.annotations = [Annotation(shape: .line(from: CGPoint(x: 30, y: 30), to: CGPoint(x: 130, y: 30)), style: style)]
+        #expect(Layout(document, image: CGSize(width: 100, height: 80), scale: 1).canvas == CGRect(x: 10, y: 20, width: 124, height: 30))
+        document.growsToFit = false
+        #expect(Layout(document, image: CGSize(width: 100, height: 80), scale: 1).canvas.width == 50)
+    }
+
+    @Test func backdropSurroundsTheImage() throws {
+        let backdrop = Backdrop(fill: .solid(.cobalt), padding: 10, cornerRadius: 0, shadow: 0)
+        let pixels = RendererTests.pixels(try Renderer.render(Document(backdrop: backdrop), on: white(40, 30), scale: 2))
+        #expect(pixels.count == 70 && pixels[0].count == 80 && pixels[0][0] == 0xFFE0_6724 && pixels[20][20] == 0xFFFF_FFFF && pixels[19][20] == 0xFFE0_6724)
+    }
+
+    @Test func highlighterKeepsTextDark() throws {
+        let context = try Renderer.bitmap(40, 40, Renderer.sRGB)
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        let mark = Annotation(shape: .highlight([CGPoint(x: 0, y: 20), CGPoint(x: 40, y: 20)]), style: InkStyle(color: .amber, width: 4))
+        #expect(RendererTests.pixels(try Renderer.render(Document(annotations: [mark]), on: context.makeImage()!))[20][20] == 0xFF00_0000)
+    }
+}
+
+@Suite struct StitcherTests {
+    /// Uneven lines like text, with an optional bar that stays at the top and bottom.
+    private func page(_ height: Int) -> CGImage {
+        let context = try! Renderer.bitmap(300, height, Renderer.sRGB)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 300, height: height))
+        var state: UInt32 = 11
+        func next(_ limit: Int) -> Int { state = state &* 1_664_525 &+ 1_013_904_223; return Int(state >> 16) % limit }
+        for y in stride(from: 10, to: height - 10, by: 18) {
+            context.setFillColor(CGColor(gray: Double(next(60)) / 100, alpha: 1))
+            var x = 12
+            while x < 260 { let w = 6 + next(40); context.fill(CGRect(x: x, y: y, width: w, height: 9)); x += w + 6 }
+        }
+        return context.makeImage()!
+    }
+
+    private func view(_ page: CGImage, at y: Int, bars: Bool) -> CGImage {
+        let context = try! Renderer.bitmap(300, 400, Renderer.sRGB)
+        context.draw(page.cropping(to: CGRect(x: 0, y: y, width: 300, height: 400))!, in: CGRect(x: 0, y: 0, width: 300, height: 400))
+        if bars {
+            context.setFillColor(InkColor.pine.cgColor)
+            context.fill(CGRect(x: 0, y: 360, width: 300, height: 40))
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 24))
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 20, y: 372, width: 80, height: 14))
+            context.fill(CGRect(x: 20, y: 8, width: 60, height: 8))
+        }
+        return context.makeImage()!
+    }
+
+    @Test func rebuildsThePage() throws {
+        let page = page(2000), stitcher = Stitcher(maxHeight: 20_000)
+        for y in [0, 137, 137, 300, 250, 555, 800, 1090, 1390, 1600] { #expect(try stitcher.add(view(page, at: y, bars: false)) != .mismatch, "at \(y)") }
+        let result = try #require(try stitcher.image())
+        #expect(result.height == 2000 && RendererTests.pixels(result) == RendererTests.pixels(page))
+    }
+
+    @Test func keepsFixedBarsOnce() throws {
+        let page = page(1500), stitcher = Stitcher(maxHeight: 20_000)
+        for y in [0, 120, 260, 480, 700, 900, 1100] { _ = try stitcher.add(view(page, at: y, bars: true)) }
+        let result = RendererTests.pixels(try #require(try stitcher.image())), original = RendererTests.pixels(page)
+        #expect(result.count == 1500)
+        #expect(Array(result[40..<1476]) == Array(original[40..<1476]))
+        #expect(Array(result[1476...]) == Array(RendererTests.pixels(view(page, at: 1100, bars: true))[376...]))
+    }
+
+    @Test func leavesOutWhatDoesNotFit() throws {
+        let page = page(3000), stitcher = Stitcher(maxHeight: 20_000)
+        _ = try stitcher.add(view(page, at: 0, bars: false))
+        #expect(try stitcher.add(view(page, at: 1500, bars: false)) == .mismatch)
+        #expect(try stitcher.add(view(page, at: 100, bars: false)) == .added(100))
+    }
+
+    @Test func stopsAtTheLimit() throws {
+        let page = page(2000), stitcher = Stitcher(maxHeight: 500)
+        _ = try stitcher.add(view(page, at: 0, bars: false))
+        #expect(try stitcher.add(view(page, at: 200, bars: false)) == .full)
+        #expect(try stitcher.image()?.height == 500)
+    }
+}
+
+@Test func historyKeepsAndCleans() throws {
+    let store = HistoryStore(folder: .temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: store.folder) }
+    let now = Date(timeIntervalSince1970: 1_798_745_412)
+    let entries = [0.0, 2, 10].map { HistoryEntry(date: now.addingTimeInterval(-$0 * 86_400), scale: 2, app: "Safari", width: 10, height: 20) }
+    let document = Document(redactions: [Redaction(rect: CGRect(x: 1, y: 2, width: 3, height: 4), style: .blur(radius: 9))])
+    for entry in entries { try store.write(entry, image: Data([1]), thumbnail: nil, document: document) }
+    #expect(store.entries() == entries && store.document(entries[0].id) == document)
+    store.clean(.threeDays, now: now)
+    #expect(store.entries() == Array(entries.prefix(2)))
+    store.clean(.never, now: now.addingTimeInterval(1))
+    #expect(store.entries().isEmpty)
+}
+
+@Test func joinsLines() {
+    #expect(TextFinder.join(["Hello", "world"]) == "Hello world")
+    #expect(TextFinder.join(["你好，", "世界", "OK"]) == "你好，世界 OK")
+    #expect(FoundText(text: "see https://example.com/a and x", isCode: false).links.map(\.absoluteString) == ["https://example.com/a"])
+}
+
+@Test func trimsAndPicksColors() throws {
+    let context = try Renderer.bitmap(60, 40, Renderer.sRGB)
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 60, height: 40))
+    context.setFillColor(InkColor.cobalt.cgColor)
+    context.fill(CGRect(x: 10, y: 5, width: 20, height: 15))
+    let image = context.makeImage()!
+    #expect(ImageFile.contentBounds(image) == CGRect(x: 10, y: 20, width: 20, height: 15))
+    #expect(ImageFile.color(image, x: 12, y: 22) == .cobalt && ImageFile.color(image, x: 0, y: 0) == .white && ImageFile.color(image, x: 60, y: 0) == nil)
 }

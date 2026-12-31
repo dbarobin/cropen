@@ -5,7 +5,17 @@ final class CanvasScrollView: NSScrollView {
     var onZoom: (Double) -> Void = { _ in }
     /// Until the user zooms, the image follows the size of the window.
     private var fits = true
-    static let margin = NSEdgeInsets(top: 28, left: 28, bottom: 84, right: 28)
+    static let standardMargin = NSEdgeInsets(top: 28, left: 28, bottom: 84, right: 28)
+    private var margin = standardMargin
+
+    /// The height that the options cover at the bottom.
+    func setBottomMargin(_ height: CGFloat) {
+        guard margin.bottom != height else { return }
+        margin.bottom = height
+        contentInsets = margin
+        scrollerInsets.bottom = -height
+        refit()
+    }
 
     init(canvas: NSView) {
         super.init(frame: .zero)
@@ -21,7 +31,7 @@ final class CanvasScrollView: NSScrollView {
         minMagnification = 0.02
         maxMagnification = 16
         automaticallyAdjustsContentInsets = false
-        contentInsets = Self.margin
+        contentInsets = margin
         scrollerInsets = NSEdgeInsets(top: -28, left: -28, bottom: -84, right: -28)
         NotificationCenter.default.addObserver(self, selector: #selector(didZoom), name: NSScrollView.didEndLiveMagnifyNotification, object: self)
     }
@@ -53,11 +63,14 @@ final class CanvasScrollView: NSScrollView {
     func zoomToFit() {
         fits = true
         guard let size = documentView?.frame.size, size.width > 0, size.height > 0 else { return }
-        let room = CGSize(width: bounds.width - Self.margin.left - Self.margin.right, height: bounds.height - Self.margin.top - Self.margin.bottom)
+        let room = CGSize(width: bounds.width - margin.left - margin.right, height: bounds.height - margin.top - margin.bottom)
         guard room.width > 0, room.height > 0 else { return }
         magnification = max(min(room.width / size.width, room.height / size.height, 1 / (window?.backingScaleFactor ?? 2)), minMagnification)
         onZoom(magnification)
     }
+
+    /// After the image got another size.
+    func refit() { if fits { zoomToFit() } }
 
     override func layout() {
         super.layout()

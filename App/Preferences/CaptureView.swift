@@ -3,6 +3,7 @@ import CropenCore
 import SwiftUI
 
 struct CaptureView: View {
+    let model: AppModel
     @Bindable var preferences: Preferences
 
     var body: some View {
@@ -32,10 +33,72 @@ struct CaptureView: View {
                     .disabled(preferences.windowBackdrop == .trimmed)
                     .opacity(preferences.windowBackdrop == .trimmed ? 0.45 : 1)
             }
-            SettingsGroup(title: tr("capture.saving")) {
-                SettingsRow(title: tr("capture.folder"), caption: (preferences.folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath) {
-                    Button(tr("capture.folder.choose"), action: chooseFolder)
+            SettingsGroup(title: tr("capture.overlay")) {
+                SettingsRow(title: tr("overlay.side")) {
+                    SegmentedControl(items: ScreenSide.allCases.map { ($0, tr("side.\($0.rawValue)")) }, selection: preferences.overlaySide) { preferences.overlaySide = $0 }
                 }
+                SettingsLine()
+                SettingsRow(title: tr("overlay.size")) {
+                    ValueSlider(title: tr("overlay.size"), value: preferences.overlayWidth, range: 160...320, width: 150) { preferences.overlayWidth = $0 }
+                }
+                SettingsLine()
+                SettingsRow(title: tr("overlay.timeout")) {
+                    Picker(tr("overlay.timeout"), selection: $preferences.overlayTimeout) {
+                        Text(tr("overlay.never")).tag(0)
+                        ForEach([5, 10, 30, 60], id: \.self) { Text(tr("unit.seconds", $0)).tag($0) }
+                    }
+                }
+                if preferences.overlayTimeout > 0 {
+                    SettingsLine()
+                    SettingsToggle(title: tr("overlay.saves"), isOn: $preferences.overlaySavesOnTimeout)
+                }
+                SettingsLine()
+                SettingsToggle(title: tr("overlay.drag"), caption: tr("overlay.drag.caption"), isOn: $preferences.overlayClosesAfterDrag)
+                SettingsLine()
+                SettingsToggle(title: tr("overlay.follow"), isOn: $preferences.overlayFollowsPointer)
+            }
+            SettingsGroup(title: tr("capture.scrolling")) {
+                SettingsRow(title: tr("scroll.height")) {
+                    ValueSlider(title: tr("scroll.height"), value: Double(preferences.scrollMaxHeight) / 1000, range: 2...60, width: 150, text: "\(preferences.scrollMaxHeight.formatted(.number.locale(Locale(identifier: "en_US")))) px") { preferences.scrollMaxHeight = Int($0) * 1000 }
+                }
+                SettingsLine()
+                SettingsRow(title: tr("scroll.speed")) {
+                    SegmentedControl(items: [(0.3, tr("speed.slow")), (0.5, tr("speed.normal")), (0.75, tr("speed.fast"))], selection: preferences.scrollSpeed) { preferences.scrollSpeed = $0 }
+                }
+                SettingsLine()
+                SettingsToggle(title: tr("scroll.reversed"), caption: tr("scroll.reversed.caption"), isOn: $preferences.scrollReversed)
+            }
+            SettingsGroup(title: tr("capture.timer")) {
+                SettingsRow(title: tr("timer.delay")) {
+                    SegmentedControl(items: [3, 5, 10].map { ($0, tr("unit.seconds", $0)) }, selection: preferences.timerDelay) { preferences.timerDelay = $0 }
+                }
+            }
+            SettingsGroup(title: tr("capture.text")) {
+                SettingsRow(title: tr("text.language")) {
+                    SegmentedControl(items: TextLanguage.allCases.map { ($0, tr("textLanguage.\($0.rawValue)")) }, selection: preferences.textLanguage) { preferences.textLanguage = $0 }
+                }
+                SettingsLine()
+                SettingsToggle(title: tr("text.lines"), isOn: $preferences.keepsLineBreaks)
+                SettingsLine()
+                SettingsToggle(title: tr("text.links"), isOn: $preferences.detectsLinks)
+            }
+            SettingsGroup(title: tr("capture.pins")) {
+                SettingsRow(title: tr("pin.style"), caption: tr("pin.style.caption")) {
+                    HStack(spacing: 6) {
+                        ToggleChip(title: tr("pin.rounded"), isOn: preferences.pinRounded) { preferences.pinRounded = $0 }
+                        ToggleChip(title: tr("ink.shadow"), isOn: preferences.pinShadow) { preferences.pinShadow = $0 }
+                        ToggleChip(title: tr("backdrop.border"), isOn: preferences.pinBorder) { preferences.pinBorder = $0 }
+                    }
+                }
+            }
+            SettingsGroup(title: tr("menu.history")) {
+                SettingsRow(title: tr("history.keep")) {
+                    Picker(tr("history.keep"), selection: Binding(get: { preferences.retention }, set: { keep($0) })) {
+                        ForEach(Retention.allCases, id: \.self) { Text(tr("retention.\($0)")).tag($0) }
+                    }
+                }
+                SettingsLine()
+                SettingsToggle(title: tr("history.redacted"), caption: tr("history.redacted.caption"), isOn: $preferences.historyRedactedOnly)
             }
         }
         .buttonStyle(CropenButtonStyle())
@@ -43,13 +106,13 @@ struct CaptureView: View {
 
     private var usesPadding: Bool { [.wallpaper, .solid].contains(preferences.windowBackdrop) }
 
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.directoryURL = preferences.folder
-        if panel.runModal() == .OK, let url = panel.url { preferences.folder = url }
+    /// Keeping less removes screenshots at once, so that is asked first.
+    private func keep(_ retention: Retention) {
+        if retention.rawValue < preferences.retention.rawValue, !model.history.entries.isEmpty {
+            guard model.dialogs.confirm(title: tr("history.shorten.title"), message: tr("history.shorten.message"), button: tr("history.shorten.confirm")) else { return }
+        }
+        preferences.retention = retention
+        model.history.clean()
     }
 }
 

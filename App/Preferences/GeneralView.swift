@@ -47,9 +47,17 @@ struct GeneralView: View {
                 SettingsToggle(title: tr("general.dock"), isOn: Binding(get: { preferences.showsDockIcon }, set: { preferences.showsDockIcon = $0; model.applyDockIcon() }))
             }
             SettingsGroup {
-                SettingsRow(title: tr("general.after"), caption: tr("general.after.caption")) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 6) {
+                        Text(tr("general.after")).foregroundStyle(Theme.text)
+                        Text(tr("general.after.caption")).font(.system(size: 11)).foregroundStyle(Theme.text2)
+                    }
                     HStack(spacing: 6) { ForEach(AfterCapture.allCases, id: \.self) { chip($0) } }
                 }
+                .font(.system(size: 13))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 SettingsLine()
                 SettingsToggle(title: tr("general.sound"), isOn: $preferences.playsSound)
             }

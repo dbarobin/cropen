@@ -32,34 +32,56 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     static func items(_ model: AppModel) -> [NSMenuItem] {
-        func action(_ action: AppAction, _ title: String, _ symbol: String) -> NSMenuItem {
-            let item = ActionItem(tr(title), symbol: symbol) { model.perform(action) }
+        func action(_ action: AppAction) -> NSMenuItem {
+            let item = ActionItem(action.title, symbol: action.symbol) { model.perform(action) }
             if let combo = model.preferences.shortcuts[action], let key = combo.menuKey {
                 item.keyEquivalent = key.key
                 item.keyEquivalentModifierMask = key.modifiers
             }
             return item
         }
-        let repeated = action(.repeatArea, "menu.repeatArea", "arrow.counterclockwise")
+        let repeated = action(.repeatArea)
         if model.preferences.lastArea == nil { repeated.action = nil }
+        let restore = action(.restoreLast)
+        if model.history.entries.isEmpty { restore.action = nil }
         let login = ActionItem(tr("general.login")) { model.setStartsAtLogin(!model.startsAtLogin) }
         login.state = model.startsAtLogin ? .on : .off
         return [
             ActionItem(tr("menu.editor"), symbol: "macwindow") { model.showEditor() },
             .separator(),
-            action(.area, "menu.area", "rectangle.dashed"),
-            action(.window, "menu.window", "macwindow.on.rectangle"),
-            action(.fullscreen, "menu.fullscreen", "display"),
-            repeated,
+            action(.allInOne), action(.area), action(.window), action(.fullscreen), repeated,
+            action(.scrolling), action(.text), action(.timer),
             .separator(),
-            action(.clipboard, "menu.clipboard", "clipboard"),
+            action(.clipboard), action(.pinClipboard),
             ActionItem(tr("menu.open"), symbol: "folder") { model.chooseFile() },
+            .separator(),
+            action(.history), restore,
             .separator(),
             login,
             ActionItem(tr("menu.preferences"), symbol: "gearshape", key: ",") { model.showPreferences(.general) },
             .separator(),
             ActionItem(tr("menu.quit"), key: "q") { NSApp.terminate(nil) },
         ]
+    }
+}
+
+extension AppAction {
+    @MainActor var title: String { tr("menu.\(rawValue)") }
+    var symbol: String {
+        switch self {
+        case .allInOne: "square.grid.2x2"
+        case .area: "rectangle.dashed"
+        case .window: "macwindow.on.rectangle"
+        case .fullscreen: "display"
+        case .repeatArea: "arrow.counterclockwise"
+        case .scrolling: "arrow.up.and.down.text.horizontal"
+        case .text: "text.viewfinder"
+        case .timer: "timer"
+        case .clipboard: "clipboard"
+        case .pinClipboard: "pin"
+        case .history: "clock"
+        case .restoreLast: "arrow.uturn.backward"
+        }
     }
 }
 

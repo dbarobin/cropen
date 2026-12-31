@@ -13,7 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
+        #if DEBUG
+        let model = Script.isRunning || CommandLine.arguments.contains("--isolated") ? Script.makeModel() : AppModel()
+        #else
         let model = AppModel()
+        #endif
         self.model = model
         MainMenu.install(model)
         statusBar = StatusBarController(model: model)
@@ -67,16 +71,19 @@ enum MainMenu {
             ActionItem(tr("menu.open"), key: "o") { model?.chooseFile() },
             item(tr("editor.save"), #selector(EditorWindowController.saveImage(_:)), "s"),
             item(tr("editor.saveAs"), #selector(EditorWindowController.saveImageAs(_:)), "s", [.command, .shift]),
+            item(tr("editor.pin"), #selector(EditorWindowController.pinImage(_:)), "p"),
             item(tr("mainMenu.close"), #selector(NSWindow.performClose(_:)), "w"),
         ])
         add(tr("mainMenu.edit"), [
             item(tr("mainMenu.undo"), #selector(EditorWindowController.undoEdit(_:)), "z"), item(tr("mainMenu.redo"), #selector(EditorWindowController.redoEdit(_:)), "z", [.command, .shift]), .separator(),
             item(tr("mainMenu.cut"), #selector(NSText.cut(_:)), "x"), item(tr("editor.copy"), #selector(NSText.copy(_:)), "c"),
             item(tr("mainMenu.paste"), #selector(NSText.paste(_:)), "v"), item(tr("mainMenu.selectAll"), #selector(NSText.selectAll(_:)), "a"),
+            item(tr("mainMenu.duplicate"), #selector(EditorWindowController.duplicate(_:)), "d"),
         ])
         add(tr("mainMenu.view"), [
             item(tr("editor.zoomIn"), #selector(EditorWindowController.zoomIn(_:)), "+"), item(tr("editor.zoomOut"), #selector(EditorWindowController.zoomOut(_:)), "-"),
-            item(tr("editor.actualSize"), #selector(EditorWindowController.actualSize(_:)), "1"), item(tr("editor.fit"), #selector(EditorWindowController.fit(_:)), "0"),
+            item(tr("editor.actualSize"), #selector(EditorWindowController.actualSize(_:)), "1"), item(tr("editor.fit"), #selector(EditorWindowController.fit(_:)), "0"), .separator(),
+            item(tr("editor.older"), #selector(EditorWindowController.olderImage(_:)), "["), item(tr("editor.newer"), #selector(EditorWindowController.newerImage(_:)), "]"),
         ])
         return menu
     }

@@ -4,7 +4,6 @@ import CropenCore
 import CropenRender
 import CropenVision
 import Observation
-import ServiceManagement
 
 /// Connects capturing, the editor windows, the preferences and the shortcuts.
 @MainActor @Observable
@@ -377,11 +376,11 @@ final class AppModel {
         MainMenu.install(self)
     }
 
-    var startsAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+    var startsAtLogin: Bool { LoginItem.isOn }
 
     func setStartsAtLogin(_ on: Bool) {
         do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            try LoginItem.set(on)
         } catch {
             dialogs.show(title: tr("general.login.error"), message: error.localizedDescription)
         }

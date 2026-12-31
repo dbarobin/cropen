@@ -22,6 +22,7 @@ cask "cropen" do
   zap trash: [
     "~/Library/Application Support/Cropen",
     "~/Library/Caches/io.github.dbarobin.cropen",
+    "~/Library/LaunchAgents/io.github.dbarobin.cropen.login.plist",
     "~/Library/Preferences/io.github.dbarobin.cropen.plist",
   ]
 

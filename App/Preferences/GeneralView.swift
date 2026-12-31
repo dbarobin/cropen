@@ -89,7 +89,7 @@ struct GeneralView: View {
                 Badge(text: tr("permission.granted"), symbol: "checkmark", color: Theme.success)
             } else {
                 Badge(text: tr("permission.denied"), symbol: "minus", color: Theme.amberText)
-                Button(tr("permission.open"), action: request)
+                Button(tr("permission.allow"), action: request)
             }
         }
     }

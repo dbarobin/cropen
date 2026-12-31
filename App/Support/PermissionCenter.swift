@@ -36,14 +36,36 @@ final class PermissionCenter {
         return AXIsProcessTrustedWithOptions([key: all] as CFDictionary)
     }
 
-    /// Adds Cropen to the list in System Settings and opens it. macOS shows its own prompt only once.
+    /// Asks macOS for access, and from the second time on opens the list in System Settings.
     func requestScreen() {
-        if !CGRequestScreenCaptureAccess() { openSettings("Privacy_ScreenCapture") }
+        refresh()
+        guard !screen else { return }
+        if renew("ScreenCapture"), !CGRequestScreenCaptureAccess() { return }
+        openSettings("Privacy_ScreenCapture")
     }
 
     func requestAccessibility() {
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        refresh()
+        guard !accessibility else { return }
+        if renew("Accessibility"), !AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) { return }
         openSettings("Privacy_Accessibility")
+    }
+
+    private var renewed: Set<String> = []
+
+    /// Removes Cropen's own entry from the list, so that asking adds it again. macOS ties an entry to the exact
+    /// signature: after an update the switch still looks turned on, but no longer counts, and macOS does not ask again.
+    /// Only once until Cropen restarts, because access given in the meantime may not show up before that.
+    private func renew(_ service: String) -> Bool {
+        guard let id = Bundle.main.bundleIdentifier, renewed.insert(service).inserted else { return false }
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/tccutil")
+        process.arguments = ["reset", service, id]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
     }
 
     private func openSettings(_ pane: String) {

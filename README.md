@@ -50,7 +50,7 @@ brew install --cask dbarobin/cropen/cropen
 | Screen Recording | Every screenshot. macOS asks the first time. |
 | Accessibility | Automatic scrolling only. Without it, you can scroll by hand. |
 
-Until Cropen has a developer certificate, macOS treats every update as a new app. After an update you may have to grant these permissions again: remove Cropen from the list, then add it back.
+Until Cropen has a developer certificate, macOS treats every update as a new app. After an update, Cropen can say **Not allowed** although it is turned on in System Settings. Click **Allow…** in Cropen's settings: it removes the outdated entry and asks macOS again.
 
 ## Shortcuts
 

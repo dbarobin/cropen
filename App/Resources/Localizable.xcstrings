@@ -2875,6 +2875,23 @@
         }
       }
     },
+    "permission.allow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "去授权…"
+          }
+        }
+      }
+    },
     "permission.denied" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2909,36 +2926,19 @@
         }
       }
     },
-    "permission.open" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open System Settings"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开系统设置"
-          }
-        }
-      }
-    },
     "permission.screen.message" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS asks for this before an app may take screenshots. Turn on Cropen under Screen Recording in System Settings, then try again. Your images stay on this Mac."
+            "value" : "macOS asks for this before an app may take screenshots. After an update it may ask again, even if Cropen is already turned on in System Settings. Your images stay on this Mac."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS 要求先授权，应用才能截图。请在系统设置的“屏幕录制”中打开 Cropen，然后重试。图片只保存在本机。"
+            "value" : "macOS 要求先授权，应用才能截图。更新后可能需要重新授权，即使系统设置里的 Cropen 已经是打开的。图片只保存在本机。"
           }
         }
       }

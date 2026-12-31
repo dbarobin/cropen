@@ -190,7 +190,7 @@ final class AppModel {
         let actions = preferences.afterCapture
         if actions.contains(.edit) { edit(shot) }
         if actions.contains(.pin) { pin(shot) }
-        if actions.contains(.overlay) || actions.isEmpty { Task { await quick.show(shot) } }
+        if actions.contains(.overlay) { Task { await quick.show(shot) } }
         if actions.contains(.copy) { await copy(shot, isQuiet: actions.contains(.save)) }
         if actions.contains(.save) { await save(shot) }
     }

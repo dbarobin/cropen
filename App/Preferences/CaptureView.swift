@@ -34,28 +34,32 @@ struct CaptureView: View {
                     .opacity(preferences.windowBackdrop == .trimmed ? 0.45 : 1)
             }
             SettingsGroup(title: tr("capture.overlay")) {
-                SettingsRow(title: tr("overlay.side")) {
-                    SegmentedControl(items: ScreenSide.allCases.map { ($0, tr("side.\($0.rawValue)")) }, selection: preferences.overlaySide) { preferences.overlaySide = $0 }
-                }
-                SettingsLine()
-                SettingsRow(title: tr("overlay.size")) {
-                    ValueSlider(title: tr("overlay.size"), value: preferences.overlayWidth, range: 160...320, width: 150) { preferences.overlayWidth = $0 }
-                }
-                SettingsLine()
-                SettingsRow(title: tr("overlay.timeout")) {
-                    Picker(tr("overlay.timeout"), selection: $preferences.overlayTimeout) {
-                        Text(tr("overlay.never")).tag(0)
-                        ForEach([5, 10, 30, 60], id: \.self) { Text(tr("unit.seconds", $0)).tag($0) }
-                    }
-                }
-                if preferences.overlayTimeout > 0 {
+                SettingsToggle(title: tr("overlay.enabled"), caption: preferences.showsOverlay || !preferences.afterCapture.contains(.save) ? nil : tr("overlay.disabled", (preferences.folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath), isOn: $preferences.showsOverlay)
+                if preferences.showsOverlay {
                     SettingsLine()
-                    SettingsToggle(title: tr("overlay.saves"), isOn: $preferences.overlaySavesOnTimeout)
+                    SettingsRow(title: tr("overlay.side")) {
+                        SegmentedControl(items: ScreenSide.allCases.map { ($0, tr("side.\($0.rawValue)")) }, selection: preferences.overlaySide) { preferences.overlaySide = $0 }
+                    }
+                    SettingsLine()
+                    SettingsRow(title: tr("overlay.size")) {
+                        ValueSlider(title: tr("overlay.size"), value: preferences.overlayWidth, range: 160...320, width: 150) { preferences.overlayWidth = $0 }
+                    }
+                    SettingsLine()
+                    SettingsRow(title: tr("overlay.timeout")) {
+                        Picker(tr("overlay.timeout"), selection: $preferences.overlayTimeout) {
+                            Text(tr("overlay.never")).tag(0)
+                            ForEach([5, 10, 30, 60], id: \.self) { Text(tr("unit.seconds", $0)).tag($0) }
+                        }
+                    }
+                    if preferences.overlayTimeout > 0 {
+                        SettingsLine()
+                        SettingsToggle(title: tr("overlay.saves"), isOn: $preferences.overlaySavesOnTimeout)
+                    }
+                    SettingsLine()
+                    SettingsToggle(title: tr("overlay.drag"), caption: tr("overlay.drag.caption"), isOn: $preferences.overlayClosesAfterDrag)
+                    SettingsLine()
+                    SettingsToggle(title: tr("overlay.follow"), isOn: $preferences.overlayFollowsPointer)
                 }
-                SettingsLine()
-                SettingsToggle(title: tr("overlay.drag"), caption: tr("overlay.drag.caption"), isOn: $preferences.overlayClosesAfterDrag)
-                SettingsLine()
-                SettingsToggle(title: tr("overlay.follow"), isOn: $preferences.overlayFollowsPointer)
             }
             SettingsGroup(title: tr("capture.scrolling")) {
                 SettingsRow(title: tr("scroll.height")) {

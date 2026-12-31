@@ -12,6 +12,7 @@ for points in 16 32 128 256 512; do
     # Few pixels need a simpler drawing.
     source=assets/logo/cropen.svg
     [[ $pixels -gt 32 ]] || source=assets/logo/cropen-small.svg
+    [[ $pixels -gt 16 ]] || source=assets/logo/cropen-16.svg
     rsvg-convert -w "$pixels" -h "$pixels" "$source" -o "$set_/$name"
     images+=("{\"filename\":\"$name\",\"idiom\":\"mac\",\"scale\":\"${scale}x\",\"size\":\"${points}x${points}\"}")
   done

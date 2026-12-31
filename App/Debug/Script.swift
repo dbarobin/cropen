@@ -102,6 +102,13 @@ enum Script {
             guard let number = numbers[words[0]] ?? nil else { return print("no panel") }
             try? await Task.sleep(for: .milliseconds(700))
             await photograph(number, words[1])
+        case "statusMenu":
+            // Stays open for a moment, for a picture taken from outside.
+            let menu = NSMenu()
+            StatusBarController.items(model).forEach(menu.addItem)
+            NSApp.appearance.map { menu.appearance = $0 }
+            menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 1.5, inModes: [.common, .eventTracking])
+            menu.popUp(positioning: nil, at: NSPoint(x: numbers[0], y: numbers[1]), in: nil)
         case "hover": model.quick.hovered = model.quick.cards.last?.id
         case "pinZoom": model.pins.last?.setZoom(numbers[0]); print("pin", model.pins.last?.frame.size ?? .zero)
         case "pinOpacity": model.pins.last?.setOpacity(numbers[0])

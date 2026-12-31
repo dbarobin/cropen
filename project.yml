@@ -10,7 +10,8 @@ configFiles:
   Debug: Config/Debug.xcconfig
 settings:
   base:
-    MARKETING_VERSION: 0.1.0        # The only place the version is set.
+    # The only place the version is set, with scripts/version.sh.
+    MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
     SWIFT_VERSION: "6.0"
     ARCHS: arm64 x86_64

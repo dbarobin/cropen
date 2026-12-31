@@ -1,0 +1,118 @@
+import AppKit
+import CropenCapture
+import CropenCore
+
+enum SelectionMode { case area, window }
+
+enum Selection: Equatable {
+    /// In points from the top left of the display.
+    case area(CGDirectDisplayID, CGRect)
+    case window(CGWindowID, display: CGDirectDisplayID, hidesShadow: Bool)
+}
+
+/// Covers every display while the user picks an area or a window.
+@MainActor
+final class SelectionSession {
+    private(set) var mode: SelectionMode
+    let isFrozen: Bool
+    let preferences: Preferences
+    let windows: [WindowInfo]
+    private var panels: [OverlayPanel] = []
+    private var monitor: Any?
+    private var continuation: CheckedContinuation<Selection?, Never>?
+    private static var current: SelectionSession?
+
+    static func run(mode: SelectionMode, stills: [CGDirectDisplayID: Capture], isFrozen: Bool, preferences: Preferences) async -> Selection? {
+        let session = SelectionSession(mode: mode, isFrozen: isFrozen, preferences: preferences)
+        current = session
+        defer { current = nil }
+        return await withCheckedContinuation { continuation in
+            session.continuation = continuation
+            session.show(stills)
+        }
+    }
+
+    private init(mode: SelectionMode, isFrozen: Bool, preferences: Preferences) {
+        self.mode = mode
+        self.isFrozen = isFrozen
+        self.preferences = preferences
+        windows = WindowInfo.onScreen()
+    }
+
+    private func show(_ stills: [CGDirectDisplayID: Capture]) {
+        for screen in NSScreen.screens {
+            let panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            panel.level = .screenSaver
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            panel.animationBehavior = .none
+            panel.backgroundColor = .clear
+            panel.isOpaque = false
+            panel.hasShadow = false
+            panel.acceptsMouseMovedEvents = true
+            panel.contentView = SelectionView(session: self, screen: screen, still: stills[screen.displayID])
+            panel.setFrame(screen.frame, display: true)
+            panel.orderFrontRegardless()
+            panels.append(panel)
+        }
+        BackgroundCursor.allow()
+        focus()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            self?.activeView?.handleKey(event)
+            return nil
+        }
+    }
+
+    /// Keys go to the display with the pointer.
+    func focus() {
+        let panel = panels.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? panels.first
+        panel?.makeKey()
+        panels.forEach { ($0.contentView as? SelectionView)?.pointerMoved() }
+    }
+
+    private var activeView: SelectionView? {
+        let views = panels.compactMap { $0.contentView as? SelectionView }
+        return views.first(where: \.isDragging) ?? views.first { $0.window.map { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? false } ?? views.first
+    }
+
+    func switchMode() {
+        mode = mode == .area ? .window : .area
+        panels.forEach { ($0.contentView as? SelectionView)?.pointerMoved() }
+    }
+
+    func toggleMagnifier() {
+        preferences.showsMagnifier.toggle()
+        panels.forEach { ($0.contentView as? SelectionView)?.pointerMoved() }
+    }
+
+    func finish(_ selection: Selection?) {
+        guard let continuation else { return }
+        self.continuation = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        NSCursor.arrow.set()
+        for panel in panels {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
+        panels = []
+        continuation.resume(returning: selection)
+    }
+}
+
+private final class OverlayPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+/// Lets the crosshair show although another app stays active. This is a private setting of the window
+/// server, looked up at run time; without it the usual arrow stays.
+@MainActor
+enum BackgroundCursor {
+    static func allow() {
+        typealias Connection = @convention(c) () -> Int32
+        typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        let any = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let connection = dlsym(any, "CGSMainConnectionID"), let set = dlsym(any, "CGSSetConnectionProperty") else { return }
+        let id = unsafeBitCast(connection, to: Connection.self)()
+        _ = unsafeBitCast(set, to: SetProperty.self)(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }
+}

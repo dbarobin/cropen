@@ -91,6 +91,7 @@ enum Script {
         case "deliver": if let capture = ImageSource.read(URL(filePath: words[0])) { await model.deliver(capture) }
         case "after": model.preferences.afterCapture = Set(words.compactMap(AfterCapture.init))
         case "perform": if let action = AppAction(rawValue: words[0]) { model.perform(action) }
+        case "overlay": model.preferences.showsOverlay = words[0] == "on"; print("after", model.preferences.afterCapture.map(\.rawValue).sorted(), "saved", (try? FileManager.default.contentsOfDirectory(atPath: model.preferences.folder.path(percentEncoded: false)).count) ?? 0, "cards", model.quick.cards.count)
         case "redactedOnly": model.preferences.historyRedactedOnly = words[0] == "on"
         case "recognize": if let capture = ImageSource.read(URL(filePath: words[0])) { await model.readText(in: capture.image); print("clipboard:", Exporter.pasteboard.string(forType: .string) ?? "nil") }
         case "history":

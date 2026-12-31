@@ -48,7 +48,36 @@ public final class Preferences {
     public var showsMenuBarIcon: Bool { didSet { save(showsMenuBarIcon, "showsMenuBarIcon") } }
     public var showsDockIcon: Bool { didSet { save(showsDockIcon, "showsDockIcon") } }
     public var playsSound: Bool { didSet { save(playsSound, "playsSound") } }
+    /// Never empty, so that no screenshot goes unnoticed.
     public var afterCapture: Set<AfterCapture> { didSet { save(afterCapture.map(\.rawValue).sorted(), "afterCapture") } }
+    /// Saving was turned on in place of Quick Access, so it goes off again when Quick Access returns.
+    private var savesInsteadOfOverlay: Bool { didSet { save(savesInsteadOfOverlay, "savesInsteadOfOverlay") } }
+
+    /// Without Quick Access, screenshots are saved to the folder.
+    public var showsOverlay: Bool {
+        get { afterCapture.contains(.overlay) }
+        set {
+            guard newValue != showsOverlay else { return }
+            var actions = afterCapture
+            if newValue {
+                actions.insert(.overlay)
+                if savesInsteadOfOverlay { actions.remove(.save) }
+                savesInsteadOfOverlay = false
+            } else {
+                actions.remove(.overlay)
+                savesInsteadOfOverlay = actions.insert(.save).inserted
+            }
+            afterCapture = actions
+        }
+    }
+
+    public func toggle(_ action: AfterCapture) {
+        if action == .overlay { return showsOverlay.toggle() }
+        // Chosen by hand from now on.
+        if action == .save { savesInsteadOfOverlay = false }
+        let actions = afterCapture.symmetricDifference([action])
+        afterCapture = actions.isEmpty ? [.save] : actions
+    }
 
     public var freezesScreen: Bool { didSet { save(freezesScreen, "freezesScreen") } }
     public var showsMagnifier: Bool { didSet { save(showsMagnifier, "showsMagnifier") } }
@@ -158,7 +187,9 @@ public final class Preferences {
         showsMenuBarIcon = flag("showsMenuBarIcon", true)
         showsDockIcon = flag("showsDockIcon", false)
         playsSound = flag("playsSound", true)
-        afterCapture = defaults.stringArray(forKey: "afterCapture").map { Set($0.compactMap(AfterCapture.init)) } ?? [.overlay]
+        let after = Set((defaults.stringArray(forKey: "afterCapture") ?? []).compactMap(AfterCapture.init))
+        afterCapture = after.isEmpty ? [.overlay] : after
+        savesInsteadOfOverlay = defaults.bool(forKey: "savesInsteadOfOverlay")
         freezesScreen = flag("freezesScreen", true)
         showsMagnifier = flag("showsMagnifier", true)
         showsCursor = flag("showsCursor", false)

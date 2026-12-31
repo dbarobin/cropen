@@ -2739,6 +2739,23 @@
         }
       }
     },
+    "overlay.disabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are saved to %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "截图会直接保存到 %@。"
+          }
+        }
+      }
+    },
     "overlay.drag" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2769,6 +2786,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拖动时按住 Option 可保留。"
+          }
+        }
+      }
+    },
+    "overlay.enabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Quick Access"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用悬浮缩略图"
           }
         }
       }

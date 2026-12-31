@@ -328,3 +328,25 @@ private func found(_ text: String, certain: Bool = true) -> [String] {
     #expect(ImageFile.contentBounds(image) == CGRect(x: 10, y: 20, width: 20, height: 15))
     #expect(ImageFile.color(image, x: 12, y: 22) == .cobalt && ImageFile.color(image, x: 0, y: 0) == .white && ImageFile.color(image, x: 60, y: 0) == nil)
 }
+
+@MainActor @Test func savesWithoutQuickAccess() {
+    let suite = "cropen.tests.\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = Preferences(defaults: defaults)
+    #expect(preferences.afterCapture == [.overlay])
+    preferences.showsOverlay = false
+    #expect(preferences.afterCapture == [.save])
+    // Also after a restart, saving goes again when it only stood in.
+    let restarted = Preferences(defaults: defaults)
+    #expect(!restarted.showsOverlay)
+    restarted.showsOverlay = true
+    #expect(restarted.afterCapture == [.overlay])
+    // Saving that was chosen by hand stays, and something always happens.
+    restarted.toggle(.save)
+    restarted.toggle(.overlay)
+    restarted.toggle(.overlay)
+    #expect(restarted.afterCapture == [.overlay, .save])
+    restarted.toggle(.overlay)
+    restarted.toggle(.save)
+    #expect(restarted.afterCapture == [.save])
+}

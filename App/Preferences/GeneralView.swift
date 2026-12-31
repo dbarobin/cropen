@@ -114,7 +114,7 @@ struct GeneralView: View {
 
     private func chip(_ action: AfterCapture) -> some View {
         let isOn = model.preferences.afterCapture.contains(action)
-        return Button { model.preferences.afterCapture.formSymmetricDifference([action]) } label: {
+        return Button { model.preferences.toggle(action) } label: {
             Label(tr("after.\(action.rawValue)"), systemImage: isOn ? "checkmark" : "plus")
         }
         .buttonStyle(CropenButtonStyle(kind: isOn ? .soft : .normal))

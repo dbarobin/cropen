@@ -27,6 +27,8 @@ enum Snapshots {
                     let height = tab == .about ? PreferencesTab.size.height : tab == .capture ? 1700 : 900
                     await save(tab.view(model).frame(width: PreferencesTab.size.width, height: height).background(Theme.window), folder.appending(path: "\(tab)-\(suffix)"))
                 }
+                preferences.showsOverlay = false
+                await save(PreferencesTab.capture.view(model).frame(width: PreferencesTab.size.width, height: 1500).background(Theme.window), folder.appending(path: "capture-off-\(suffix)"))
                 await save(EditorWelcome(isTargeted: false, paste: {}, open: {}).frame(width: 720, height: 440), folder.appending(path: "welcome-\(suffix)"))
             }
         }

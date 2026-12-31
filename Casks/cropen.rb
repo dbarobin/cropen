@@ -1,7 +1,7 @@
 cask "cropen" do
   # Filled in by scripts/update-cask.sh once a release is published.
   version "0.1.0"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "503c6ba54d4e7dd90e2110607dfa3cb2247454e4f435cef32f157ccd9b8dd722"
 
   url "https://github.com/dbarobin/cropen/releases/download/v#{version}/Cropen-#{version}.dmg"
   name "Cropen"

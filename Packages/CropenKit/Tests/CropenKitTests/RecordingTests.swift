@@ -64,7 +64,12 @@ private final class Studio {
                                                  mBytesPerPacket: 4 * channels, mFramesPerPacket: 1, mBytesPerFrame: 4 * channels, mChannelsPerFrame: channels, mBitsPerChannel: 32, mReserved: 0)
         var description: CMAudioFormatDescription?, block: CMBlockBuffer?, sample: CMSampleBuffer?
         CMAudioFormatDescriptionCreate(allocator: nil, asbd: &format, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description)
-        var values = (0..<count).flatMap { index in [Float](repeating: Float(sin(Double(index) / 48_000 * frequency * 2 * .pi)) * 0.3, count: Int(channels)) }
+        let step: Double = frequency * 2 * Double.pi / 48_000
+        var values: [Float] = []
+        for index in 0..<count {
+            let value = Float(sin(Double(index) * step) * 0.3)
+            for _ in 0..<channels { values.append(value) }
+        }
         let size = values.count * 4
         CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: size, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: size, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block)
         CMBlockBufferReplaceDataBytes(with: &values, blockBuffer: block!, offsetIntoDestination: 0, dataLength: size)

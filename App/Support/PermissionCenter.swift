@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import CropenCore
 import Observation
 
@@ -66,6 +67,17 @@ final class PermissionCenter {
         guard (try? process.run()) != nil else { return false }
         process.waitUntilExit()
         return process.terminationStatus == 0
+    }
+
+    /// Asks for the microphone or the camera, or opens System Settings when that was refused before.
+    func allow(_ media: AVMediaType) async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: media) {
+        case .authorized: return true
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: media)
+        default:
+            openSettings(media == .audio ? "Privacy_Microphone" : "Privacy_Camera")
+            return false
+        }
     }
 
     private func openSettings(_ pane: String) {

@@ -5,7 +5,7 @@ cask "cropen" do
 
   url "https://github.com/dbarobin/cropen/releases/download/v#{version}/Cropen-#{version}.dmg"
   name "Cropen"
-  desc "Screenshots with annotation and automatic redaction"
+  desc "Screenshots with automatic redaction, and screen recording"
   homepage "https://github.com/dbarobin/cropen"
 
   livecheck do

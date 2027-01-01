@@ -15,20 +15,21 @@
 
 </div>
 
-Cropen takes screenshots on your Mac, finds the private parts and covers them, and lets you point out the rest. It is free, open source and native. Your images stay on your Mac.
+Cropen takes screenshots and records the screen on your Mac. It finds the private parts of a screenshot and covers them, and lets you point out the rest. It is free, open source and native. Everything stays on your Mac.
 
 ## Features
 
 | | |
 |---|---|
 | **Capture** | Area, window, full screen, scrolling pages, timer, repeat last area. The screen freezes while you select, with a magnifier and pixel-by-pixel adjustment. |
+| **Record** | Any area, a window's area or the full screen, as MP4 or GIF, with the sound of the Mac, your microphone and your camera. Show clicks and keys, pause, then trim the result. |
 | **Redact** | Pixelate, blur or black out. Press <kbd>R</kbd> to find emails, phone numbers, API keys, IP addresses and bank cards, and cover them at once. |
 | **Annotate** | Arrows, lines, shapes, text, numbered steps, highlighter, pen, spotlight, ruler and color picker. Everything stays editable. |
 | **Present** | Gradient, solid or wallpaper backgrounds with padding, rounded corners and shadow. Save your own presets. |
-| **Quick Access** | Each screenshot waits in the corner of the screen. Copy it, save it, or drag it straight into another app. |
+| **Quick Access** | Each screenshot and recording waits in the corner of the screen. Copy it, save it, or drag it straight into another app. |
 | **Pin** | Keep an image above all windows. Scroll to zoom, hold <kbd>⌥</kbd> and scroll to fade it. |
 | **Read** | Copy text from anything on screen, in English or Chinese, and open QR codes. |
-| **History** | Find earlier screenshots and go on editing them. You choose how long they are kept. |
+| **History** | Find earlier screenshots and recordings and go on editing them. You choose how long they are kept. |
 
 ## Install
 
@@ -47,8 +48,9 @@ brew install --cask dbarobin/cropen/cropen
 
 | Permission | Used for |
 |---|---|
-| Screen Recording | Every screenshot. macOS asks the first time. |
-| Accessibility | Automatic scrolling only. Without it, you can scroll by hand. |
+| Screen Recording | Every screenshot and recording. macOS asks the first time. |
+| Accessibility | Automatic scrolling, and showing keys in recordings. Without it, you can scroll by hand. |
+| Microphone, Camera | Recordings, once you turn them on. |
 
 Until Cropen has a developer certificate, macOS treats every update as a new app. After an update, Cropen can say **Not allowed** although it is turned on in System Settings. Click **Allow…** in Cropen's settings: it removes the outdated entry and asks macOS again.
 
@@ -64,6 +66,7 @@ You can change all of these in Settings → Shortcuts.
 | <kbd>⌃⇧4</kbd> | Area |
 | <kbd>⌃⇧5</kbd> | Window |
 | <kbd>⌃⇧6</kbd> | Scrolling |
+| <kbd>⌃⇧7</kbd> | Start or stop recording |
 | <kbd>⌃⇧V</kbd> | Edit the image on the clipboard |
 | <kbd>⌃⇧H</kbd> | History |
 
@@ -84,6 +87,12 @@ You can change all of these in Settings → Shortcuts.
 | <kbd>T</kbd> <kbd>N</kbd> <kbd>H</kbd> <kbd>P</kbd> <kbd>S</kbd> | Text, step, highlighter, pen, spotlight |
 | <kbd>G</kbd> <kbd>I</kbd> | Ruler, color picker |
 
+| In the video editor | |
+|---|---|
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>I</kbd> <kbd>O</kbd> | Start or end here |
+| <kbd>←</kbd> <kbd>→</kbd> | One frame, or one second with <kbd>⇧</kbd> |
+
 Would you rather use <kbd>⌘⇧3</kbd> and <kbd>⌘⇧4</kbd>? Turn them off for macOS in its Keyboard settings, then record them in Cropen.
 
 ## Privacy
@@ -97,6 +106,9 @@ Text recognition runs on your Mac. Cropen has no account and no tracking, and it
 
 ## Good to know
 
+- Smart Redact works on images. It does not cover anything in a recording, but what you trim away is not in the exported file.
+- Recording a window records the place where it is. It does not follow the window, and shows what is in front of it.
+- The controls, the shade and the cards of Cropen are never part of a recording.
 - Text recognition can misread very small print. Compare keys and codes before you use them.
 - **Tested on** macOS 27.3 with Apple silicon. Older systems and Intel Macs have had automated tests at most, so [reports are welcome](https://github.com/dbarobin/cropen/issues).
 

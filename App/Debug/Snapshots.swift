@@ -24,7 +24,7 @@ enum Snapshots {
                 let suffix = (language == .en ? "en" : "zh") + "-" + appearance.rawValue + ".png"
                 for tab in PreferencesTab.allCases {
                     // Taller than the window, to see everything that scrolls.
-                    let height = tab == .about ? PreferencesTab.size.height : tab == .capture ? 1700 : 900
+                    let height = tab == .about ? PreferencesTab.size.height : tab == .capture ? 1700 : tab == .recording ? 1400 : 900
                     await save(tab.view(model).frame(width: PreferencesTab.size.width, height: height).background(Theme.window), folder.appending(path: "\(tab)-\(suffix)"))
                 }
                 preferences.showsOverlay = false

@@ -9,7 +9,7 @@ struct ShortcutsView: View {
     @State private var monitor: Any?
 
     private static let groups: [(String, [AppAction])] = [
-        ("shortcuts.capture", [.allInOne, .area, .window, .fullscreen, .repeatArea, .scrolling, .text, .timer]),
+        ("shortcuts.capture", [.allInOne, .area, .window, .fullscreen, .repeatArea, .scrolling, .text, .timer, .record]),
         ("shortcuts.images", [.clipboard, .pinClipboard, .history, .restoreLast]),
     ]
 

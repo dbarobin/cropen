@@ -36,6 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if let model, model.recorder.isBusy {
+            // Quitting must not lose what was recorded.
+            Task {
+                await model.recorder.saveBeforeQuitting()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
+        }
         guard let model, model.hasUnsavedEdits else { return .terminateNow }
         return model.dialogs.confirm(title: tr("quit.title"), message: tr("quit.message"), button: tr("quit.confirm")) ? .terminateNow : .terminateCancel
     }

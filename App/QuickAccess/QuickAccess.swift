@@ -3,15 +3,18 @@ import CropenCore
 import Observation
 import SwiftUI
 
-/// The screenshots just taken, as small cards in a corner of the screen.
+/// The screenshots and recordings just taken, as small cards in a corner of the screen.
 @MainActor @Observable
 final class QuickAccess {
     struct Card: Identifiable {
-        var shot: Shot
+        enum Content { case shot(Shot), recording(Recording) }
+        var content: Content
         var picture: CGImage
         /// What dragging hands to other apps. Written ahead of time, so that a drag starts at once.
         var file: URL?
-        var id: UUID { shot.id }
+        var id: UUID { switch content { case .shot(let shot): shot.id; case .recording(let recording): recording.id } }
+        var recording: Recording? { if case .recording(let recording) = content { recording } else { nil } }
+        var size: (width: Int, height: Int) { switch content { case .shot(let shot): (shot.capture.image.width, shot.capture.image.height); case .recording(let recording): (recording.width, recording.height) } }
     }
 
     private(set) var cards: [Card] = []
@@ -29,11 +32,17 @@ final class QuickAccess {
 
     func show(_ shot: Shot) async {
         guard let image = try? await model.render(shot), let picture = try? await Task.detached(operation: { try ImageThumbnail.make(image, side: 720) }).value else { return }
+        add(Card(content: .shot(shot), picture: picture))
+        await writeFile(image, shot)
+    }
+
+    func show(_ recording: Recording) { add(Card(content: .recording(recording), picture: recording.poster, file: recording.file)) }
+
+    private func add(_ card: Card) {
         while cards.count >= Self.limit, let oldest = cards.first { close(oldest.id) }
         place(count: cards.count + 1)
-        withAnimation(.spring(duration: 0.45, bounce: 0.22)) { cards.append(Card(shot: shot, picture: picture)) }
-        startTimer(shot.id)
-        await writeFile(image, shot)
+        withAnimation(.spring(duration: 0.45, bounce: 0.22)) { cards.append(card) }
+        startTimer(card.id)
     }
 
     /// After the screenshot was changed in the editor.
@@ -41,7 +50,7 @@ final class QuickAccess {
         guard cards.contains(where: { $0.id == shot.id }), let image = try? await model.render(shot),
               let picture = try? await Task.detached(operation: { try ImageThumbnail.make(image, side: 720) }).value,
               let index = cards.firstIndex(where: { $0.id == shot.id }) else { return }
-        cards[index].shot = shot
+        cards[index].content = .shot(shot)
         cards[index].picture = picture
         cards[index].file = nil
         await writeFile(image, shot)
@@ -78,17 +87,44 @@ final class QuickAccess {
                 if hovered != id { remaining -= 0.25 }
             }
             guard let card = cards.first(where: { $0.id == id }) else { return }
-            if preferences.overlaySavesOnTimeout { await model.save(card.shot) }
+            if preferences.overlaySavesOnTimeout {
+                switch card.content {
+                case .shot(let shot): await model.save(shot)
+                case .recording(let recording): await model.save(recording)
+                }
+            }
             close(id)
         }
     }
 
     // MARK: Actions
 
-    func copy(_ card: Card) { Task { if await model.copy(card.shot) { close(card.id) } } }
-    func save(_ card: Card) { Task { if await model.save(card.shot) { close(card.id) } } }
-    func edit(_ card: Card) { model.edit(card.shot); close(card.id) }
-    func pin(_ card: Card) { model.pin(card.shot); close(card.id) }
+    func copy(_ card: Card) {
+        switch card.content {
+        case .shot(let shot): Task { if await model.copy(shot) { close(card.id) } }
+        case .recording(let recording): model.copy(recording); close(card.id)
+        }
+    }
+
+    func save(_ card: Card) {
+        Task {
+            let isSaved = switch card.content {
+            case .shot(let shot): await model.save(shot)
+            case .recording(let recording): await model.save(recording)
+            }
+            if isSaved { close(card.id) }
+        }
+    }
+
+    func edit(_ card: Card) {
+        switch card.content {
+        case .shot(let shot): model.edit(shot)
+        case .recording(let recording): model.edit(recording)
+        }
+        close(card.id)
+    }
+
+    func pin(_ card: Card) { if case .shot(let shot) = card.content { model.pin(shot); close(card.id) } }
     /// Holding Option keeps the card.
     func dragged(_ id: UUID, keeps: Bool) { if preferences.overlayClosesAfterDrag, !keeps { close(id) } }
 
@@ -145,6 +181,9 @@ struct QuickCard: View {
             Theme.elevated
             Image(decorative: card.picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: size.width, height: size.height)
             DragSource(card: card) { quick.edit(card) } ended: { quick.dragged(card.id, keeps: $0) }
+            if let recording = card.recording, !isHovered {
+                RecordingBadge(duration: recording.duration, isGIF: recording.isGIF).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
             if isHovered { controls.transition(.opacity) }
         }
         .frame(width: size.width, height: size.height)
@@ -156,7 +195,7 @@ struct QuickCard: View {
         .onHover { quick.hovered = $0 ? card.id : (quick.hovered == card.id ? nil : quick.hovered) }
         .animation(.easeOut(duration: 0.14), value: isHovered)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(tr("quick.card"))
+        .accessibilityLabel(tr(card.recording == nil ? "quick.card" : "quick.recording"))
     }
 
     private var controls: some View {
@@ -170,13 +209,13 @@ struct QuickCard: View {
                 HStack {
                     corner("xmark", tr("quick.close")) { quick.close(card.id) }
                     Spacer()
-                    corner("pin", tr("editor.pin")) { quick.pin(card) }
+                    if card.recording == nil { corner("pin", tr("editor.pin")) { quick.pin(card) } }
                 }
                 Spacer()
                 HStack {
-                    Text(verbatim: "\(card.shot.capture.image.width) × \(card.shot.capture.image.height)").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.85)).allowsHitTesting(false)
+                    Text(verbatim: "\(card.size.width) × \(card.size.height)").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.85)).allowsHitTesting(false)
                     Spacer()
-                    corner("pencil", tr("quick.edit")) { quick.edit(card) }
+                    corner(card.recording == nil ? "pencil" : "scissors", tr("quick.edit")) { quick.edit(card) }
                 }
             }
             .padding(8)

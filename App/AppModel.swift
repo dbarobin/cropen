@@ -4,6 +4,7 @@ import CropenCore
 import CropenRender
 import CropenVision
 import Observation
+import UniformTypeIdentifiers
 
 /// Connects capturing, the editor windows, the preferences and the shortcuts.
 @MainActor @Observable
@@ -20,6 +21,8 @@ final class AppModel {
     @ObservationIgnored let capturer = ScreenCapturer()
     @ObservationIgnored private(set) lazy var quick = QuickAccess(model: self)
     @ObservationIgnored private(set) lazy var pins = Pins(model: self)
+    let recorder = Recorder()
+    @ObservationIgnored private var videoEditors: [VideoEditorWindowController] = []
     @ObservationIgnored private(set) lazy var allInOne = AllInOne(model: self)
     @ObservationIgnored private(set) lazy var historyWindow = HistoryWindowController(model: self)
     @ObservationIgnored private lazy var preferencesWindow = PreferencesWindowController(model: self)
@@ -34,6 +37,7 @@ final class AppModel {
     }
 
     func start() {
+        recorder.model = self
         applyAppearance()
         applyDockIcon()
         hotKeys.onPress = { [weak self] in self?.perform($0) }
@@ -63,6 +67,8 @@ final class AppModel {
         default: break
         }
         allInOne.close()
+        // The same shortcut starts and ends a recording.
+        if action == .record, recorder.advance() { return }
         guard !isCapturing else { return }
         isCapturing = true
         Task {
@@ -70,6 +76,7 @@ final class AppModel {
             guard ensureScreenAccess() else { return }
             do {
                 if action == .text { return try await readText() }
+                if action == .record { return try await startRecording() }
                 guard let capture = try await capture(action) else { return }
                 await deliver(capture)
             } catch CaptureError.notPermitted {
@@ -85,7 +92,7 @@ final class AppModel {
 
     private func capture(_ action: AppAction) async throws -> Capture? {
         switch action {
-        case .clipboard, .pinClipboard, .history, .restoreLast, .allInOne, .text: return nil
+        case .clipboard, .pinClipboard, .history, .restoreLast, .allInOne, .text, .record: return nil
         case .scrolling: return try await captureScrolling()
         case .timer: return try await captureLater()
         case .fullscreen:
@@ -135,6 +142,23 @@ final class AppModel {
         let result = try await SelectionSession.run(mode: .area, purpose: purpose, isFrozen: preferences.freezesScreen, preferences: preferences, stills: { needsStills ? try await capturer.displays() : [:] })
         guard let (selection, stills) = result, case .area(let display, let rect) = selection else { return nil }
         return (display, rect, preferences.freezesScreen ? stills[display] : nil)
+    }
+
+    /// Selects what to record, and shows the bar with the options there.
+    func startRecording(again: Bool = false) async throws {
+        if !again, preferences.remembersRecordingArea, let last = preferences.lastRecordingArea, let screen = NSScreen.screens.first(where: { $0.displayID == last.display }),
+           CGRect(origin: .zero, size: screen.frame.size).contains(last.rect) { return recorder.prepare(last) }
+        let needsStills = preferences.showsMagnifier, capturer = capturer
+        // Never frozen, since a recording shows what happens next.
+        let result = try await SelectionSession.run(mode: .area, purpose: .record, isFrozen: false, preferences: preferences, stills: { needsStills ? try await capturer.displays() : [:] })
+        switch result?.0 {
+        case .area(let display, let rect): recorder.prepare(SavedArea(display: display, rect: rect))
+        case .window(let id, let display, _):
+            let bounds = CGDisplayBounds(display)
+            guard let window = WindowInfo.onScreen().first(where: { $0.id == id }) else { throw CaptureError.targetGone }
+            recorder.prepare(SavedArea(display: display, rect: window.frame.intersection(bounds).offsetBy(dx: -bounds.minX, dy: -bounds.minY)))
+        case nil: break
+        }
     }
 
     private func captureScrolling() async throws -> Capture? {
@@ -256,12 +280,16 @@ final class AppModel {
     private func restoreLast() {
         if let front = frontEditor, front.window?.isKeyWindow == true, history.entries.contains(where: { $0.id == front.editor.shotID }) { return step(from: front, by: 1) }
         guard let last = history.entries.first else { return toast.show(tr("history.empty"), symbol: "clock", isWarning: true) }
+        if last.isRecording {
+            Task { if let recording = await history.recording(last.id) { edit(recording) } }
+            return
+        }
         Task { if let shot = await history.shot(last.id) { edit(shot) } }
     }
 
     /// Shows an older or a newer screenshot in the same window.
     func step(from editor: EditorWindowController, by offset: Int) {
-        let entries = history.entries, current = entries.firstIndex { $0.id == editor.editor.shotID }
+        let entries = history.entries.filter { !$0.isRecording }, current = entries.firstIndex { $0.id == editor.editor.shotID }
         let next = current.map { $0 + offset } ?? 0
         guard entries.indices.contains(next) else { return NSSound.beep() }
         Task {
@@ -300,6 +328,18 @@ final class AppModel {
     var frontEditor: EditorWindowController? { editors.last }
     var hasUnsavedEdits: Bool { editors.contains { $0.editor.hasUnsavedEdits } }
 
+    func edit(_ recording: Recording) {
+        if let open = videoEditors.first(where: { $0.editor.recording.id == recording.id }) { return open.present() }
+        let editor = VideoEditorWindowController(model: self, recording: recording)
+        editor.onClose = { [weak self] closed in
+            self?.videoEditors.removeAll { $0 === closed }
+            Memory.trimSoon()
+        }
+        videoEditors.append(editor)
+        editor.present()
+    }
+    var frontVideoEditor: VideoEditorWindowController? { videoEditors.last }
+
     func openClipboard() {
         if let capture = ImageSource.read(Exporter.pasteboard) { edit(Shot(capture: capture)) } else {
             toast.show(tr("error.clipboard"), symbol: "clipboard", isWarning: true)
@@ -307,6 +347,12 @@ final class AppModel {
     }
 
     func open(_ url: URL) {
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true {
+            Task {
+                if let recording = try? await Recording.open(url) { edit(recording) } else { toast.show(tr("error.openVideo", url.lastPathComponent), symbol: "film", isWarning: true) }
+            }
+            return
+        }
         if let capture = ImageSource.read(url) { edit(Shot(capture: capture)) } else {
             toast.show(tr("error.open", url.lastPathComponent), symbol: "photo", isWarning: true)
         }
@@ -314,7 +360,7 @@ final class AppModel {
 
     func chooseFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image, .movie]
         panel.allowsMultipleSelection = true
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK { panel.urls.forEach(open) }

@@ -11,8 +11,8 @@ configFiles:
 settings:
   base:
     # The only place the version is set, with scripts/version.sh.
-    MARKETING_VERSION: 0.1.3
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: 0.2.0
+    CURRENT_PROJECT_VERSION: 5
     SWIFT_VERSION: "6.0"
     ARCHS: arm64 x86_64
     CODE_SIGN_STYLE: Manual
@@ -32,6 +32,8 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_APP_SANDBOX: false
         ENABLE_HARDENED_RUNTIME: true
+        # The microphone and the camera need these with the hardened runtime.
+        CODE_SIGN_ENTITLEMENTS: Config/Cropen.entitlements
     info:
       path: App/Info.plist
       properties:
@@ -42,12 +44,18 @@ targets:
         LSApplicationCategoryType: public.app-category.graphics-design
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: Copyright © 2026 Robin Wen. MIT License.
-        NSScreenCaptureUsageDescription: Cropen captures the screen when you take a screenshot.
+        NSScreenCaptureUsageDescription: Cropen captures the screen when you take a screenshot or record.
+        NSMicrophoneUsageDescription: Cropen records your voice when you turn on the microphone for a recording.
+        NSCameraUsageDescription: Cropen shows you in the picture when you turn on the camera for a recording.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Image
             CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.png, public.jpeg, public.heic, public.tiff]
+          - CFBundleTypeName: Video
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.mpeg-4, com.apple.quicktime-movie]
     dependencies:
       - package: CropenKit
 schemes:

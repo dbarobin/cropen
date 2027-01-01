@@ -3,8 +3,13 @@ import CropenCapture
 import CropenCore
 
 enum SelectionMode { case area, window }
-/// What the selection is for. Only a normal screenshot can switch to windows.
-enum SelectionPurpose { case capture, text, scrolling, timer }
+/// What the selection is for.
+enum SelectionPurpose {
+    case capture, text, scrolling, timer, record
+    var allowsWindows: Bool { self == .capture || self == .record }
+    /// A click without dragging takes the whole display.
+    var allowsDisplay: Bool { self == .timer || self == .record }
+}
 
 enum Selection: Equatable {
     /// In points from the top left of the display.
@@ -64,6 +69,8 @@ final class SelectionSession {
             panel.isOpaque = false
             panel.hasShadow = false
             panel.acceptsMouseMovedEvents = true
+            // Said aloud, this also holds for the clear parts. Otherwise a click on a window would go through to it.
+            panel.ignoresMouseEvents = false
             panel.contentView = SelectionView(session: self, screen: screen)
             panel.setFrame(screen.frame, display: true)
             panels.append(panel)
@@ -96,7 +103,7 @@ final class SelectionSession {
     }
 
     func switchMode() {
-        guard purpose == .capture else { return }
+        guard purpose.allowsWindows else { return }
         mode = mode == .area ? .window : .area
         panels.forEach { ($0.contentView as? SelectionView)?.pointerMoved() }
     }

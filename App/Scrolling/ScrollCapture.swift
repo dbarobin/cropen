@@ -119,17 +119,12 @@ final class ScrollCapture {
 
     private func showPanels() {
         guard let screen = NSScreen.screens.first(where: { $0.displayID == display }) else { return }
-        let rect = NSRect(x: screen.frame.minX + area.minX, y: screen.frame.maxY - area.maxY, width: area.width, height: area.height)
+        let rect = screen.global(area)
         let outline = FloatingPanel(rect.insetBy(dx: -4, dy: -4))
         outline.ignoresMouseEvents = true
         outline.contentView = NSHostingView(rootView: RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.accent, lineWidth: 2.5).padding(1))
         let host = PanelHost(rootView: ScrollCaptureView(capture: self))
-        let size = host.fittingSize, visible = screen.visibleFrame
-        // Below the area, above it, or at the bottom of the area when there is no room around it.
-        var y = rect.minY - size.height + 8
-        if y < visible.minY { y = rect.maxY - 8 }
-        if y + size.height > visible.maxY { y = max(rect.minY, visible.minY) }
-        let bar = FloatingPanel(NSRect(x: min(max(rect.midX - size.width / 2, visible.minX), visible.maxX - size.width), y: y, width: size.width, height: size.height))
+        let bar = FloatingPanel(screen.place(host.fittingSize, near: rect))
         bar.contentView = host
         bar.takesKeys = true
         bar.onKey = { [weak self] event in

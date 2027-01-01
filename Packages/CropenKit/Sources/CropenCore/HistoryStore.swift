@@ -9,13 +9,20 @@ public struct HistoryEntry: Identifiable, Codable, Equatable, Sendable {
     public let app: String?
     public var width: Int
     public var height: Int
-    public init(id: UUID = UUID(), date: Date = .now, scale: Double, app: String?, width: Int, height: Int) {
+    /// In seconds, for a recording.
+    public var duration: Double?
+    /// What a recording was made as: `mp4` or `gif`.
+    public var format: String?
+    public var isRecording: Bool { duration != nil }
+    public init(id: UUID = UUID(), date: Date = .now, scale: Double, app: String?, width: Int, height: Int, duration: Double? = nil, format: String? = nil) {
         self.id = id
         self.date = date
         self.scale = scale
         self.app = app
         self.width = width
         self.height = height
+        self.duration = duration
+        self.format = format
     }
 }
 
@@ -27,6 +34,17 @@ public struct HistoryStore: Sendable {
     private func place(_ id: UUID) -> URL { folder.appending(path: id.uuidString) }
     public func imageURL(_ id: UUID) -> URL { place(id).appending(path: "image.png") }
     public func thumbnailURL(_ id: UUID) -> URL { place(id).appending(path: "thumbnail.png") }
+
+    /// The video, or the GIF made from it.
+    public func recordingURL(_ id: UUID, _ format: String) -> URL { place(id).appending(path: "recording.\(format)") }
+
+    /// Copies the files, which takes no space on the same disk.
+    public func write(_ entry: HistoryEntry, recordings: [URL], thumbnail: Data) throws {
+        try FileManager.default.createDirectory(at: place(entry.id), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        for file in recordings { try FileManager.default.copyItem(at: file, to: recordingURL(entry.id, file.pathExtension)) }
+        try thumbnail.write(to: thumbnailURL(entry.id), options: .atomic)
+        try JSONEncoder().encode(entry).write(to: place(entry.id).appending(path: "entry.json"), options: .atomic)
+    }
 
     /// Newest first. Skips anything that is damaged.
     public func entries() -> [HistoryEntry] {

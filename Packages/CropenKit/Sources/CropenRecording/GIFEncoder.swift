@@ -61,7 +61,8 @@ final class GIFEncoder {
         let count = width * height
         if shown.isEmpty {
             shown = Array(UnsafeBufferPointer(start: pixels, count: count * 4))
-            return ((0, 0, width, height), [Bool](repeating: true, count: count))
+            let box: Box = (x: 0, y: 0, width: width, height: height)
+            return (box, [Bool](repeating: true, count: count))
         }
         var changed = [Bool](repeating: false, count: count), left = width, right = -1, top = height, bottom = -1
         shown.withUnsafeMutableBufferPointer { shown in
@@ -83,7 +84,9 @@ final class GIFEncoder {
                 }
             }
         }
-        return right < 0 ? nil : ((left, top, right - left + 1, bottom - top + 1), changed)
+        guard right >= 0 else { return nil }
+        let box: Box = (x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+        return (box, changed)
     }
 
     private func encode(_ pixels: UnsafePointer<UInt8>, _ box: Box, _ changed: [Bool]) -> [UInt8] {

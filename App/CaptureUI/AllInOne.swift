@@ -9,7 +9,7 @@ final class AllInOne {
     private unowned let model: AppModel
     init(model: AppModel) { self.model = model }
 
-    static let captures: [AppAction] = [.area, .window, .fullscreen, .scrolling, .text, .timer]
+    static let captures: [AppAction] = [.area, .window, .fullscreen, .scrolling, .text, .timer, .record]
     static let others: [AppAction] = [.repeatArea, .clipboard]
 
     func toggle() {

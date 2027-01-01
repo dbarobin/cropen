@@ -87,11 +87,18 @@ private struct HistoryTile: View {
             ZStack {
                 Theme.trough
                 if let picture { Image(nsImage: picture).resizable().interpolation(.high).aspectRatio(contentMode: .fit).padding(8).shadow(color: .black.opacity(0.18), radius: 4, y: 2) }
+                if let duration = entry.duration {
+                    RecordingBadge(duration: duration, isGIF: entry.format == "gif").padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
                 if isHovered {
                     HStack(spacing: 2) {
-                        IconButton(title: tr("quick.edit"), symbol: "pencil") { act { model.edit($0) } }
-                        IconButton(title: tr("editor.copy"), symbol: "doc.on.doc") { act { shot in Task { await model.copy(shot) } } }
-                        IconButton(title: tr("editor.pin"), symbol: "pin") { act { model.pin($0) } }
+                        IconButton(title: tr("quick.edit"), symbol: entry.isRecording ? "scissors" : "pencil", action: open)
+                        IconButton(title: tr("editor.copy"), symbol: "doc.on.doc") {
+                            if entry.isRecording { record { model.copy($0) } } else { act { shot in Task { await model.copy(shot) } } }
+                        }
+                        if entry.isRecording { IconButton(title: tr("editor.save"), symbol: "square.and.arrow.down") { record { model.save($0) } } } else {
+                            IconButton(title: tr("editor.pin"), symbol: "pin") { act { model.pin($0) } }
+                        }
                         IconButton(title: tr("editor.delete"), symbol: "trash") { model.history.remove(entry.id) }
                     }
                     .padding(3)
@@ -104,7 +111,7 @@ private struct HistoryTile: View {
             .clipShape(shape)
             .overlay(shape.strokeBorder(isHovered ? Theme.accent : Theme.hairline))
             .contentShape(shape)
-            .onTapGesture(count: 2) { act { model.edit($0) } }
+            .onTapGesture(count: 2, perform: open)
             HStack {
                 Text(entry.app ?? tr("history.screen")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
                 Spacer(minLength: 6)
@@ -115,6 +122,12 @@ private struct HistoryTile: View {
         .onHover { isHovered = $0 }
         .task(id: model.history.versions[entry.id] ?? 0) { picture = NSImage(contentsOf: model.history.store.thumbnailURL(entry.id)) }
         .accessibilityElement(children: .contain)
+    }
+
+    private func open() { if entry.isRecording { record { model.edit($0) } } else { act { model.edit($0) } } }
+
+    private func record(_ action: @escaping @MainActor (Recording) -> Void) {
+        Task { if let recording = await model.history.recording(entry.id) { action(recording) } }
     }
 
     private func act(_ action: @escaping @MainActor (Shot) -> Void) {

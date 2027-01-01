@@ -53,9 +53,35 @@ final class History {
         write(entry, shot, image: image)
     }
 
+    func add(_ recording: Recording) {
+        guard preferences.retention != .never else { return }
+        let entry = HistoryEntry(id: recording.id, date: recording.date, scale: recording.scale, app: nil, width: recording.width, height: recording.height, duration: recording.duration, format: recording.file.pathExtension)
+        entries.insert(entry, at: 0)
+        let store = store
+        enqueue { [weak self] in
+            do {
+                try store.write(entry, recordings: recording.isGIF ? [recording.source, recording.file] : [recording.source], thumbnail: try ImageFile.png(try ImageThumbnail.make(recording.poster, side: 560), scale: 1))
+            } catch {
+                store.remove(entry.id)
+                await self?.forget(entry.id)
+            }
+            await self?.changed(entry.id)
+        }
+    }
+
+    private func forget(_ id: UUID) { entries.removeAll { $0.id == id } }
+
+    func recording(_ id: UUID) async -> Recording? {
+        await finishWriting()
+        guard let entry = entries.first(where: { $0.id == id }), let duration = entry.duration, let (poster, _) = (try? Data(contentsOf: store.thumbnailURL(id))).flatMap({ ImageFile.read($0) }) else { return nil }
+        let source = store.recordingURL(id, "mp4"), file = store.recordingURL(id, entry.format ?? "mp4")
+        guard FileManager.default.fileExists(atPath: source.path(percentEncoded: false)) else { return nil }
+        return Recording(id: id, date: entry.date, source: source, file: file, width: entry.width, height: entry.height, scale: entry.scale, duration: duration, poster: poster)
+    }
+
     /// Keeps the edits. With "only the redacted image", what the redactions cover is removed from the file as well.
     func update(_ shot: Shot) {
-        guard let entry = entries.first(where: { $0.id == shot.id }) else { return }
+        guard let entry = entries.first(where: { $0.id == shot.id }), !entry.isRecording else { return }
         let burns = preferences.historyRedactedOnly && !shot.document.redactions.isEmpty
         write(entry, shot, image: burns ? shot.capture.image : nil, burns: burns)
     }

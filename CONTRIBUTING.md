@@ -24,9 +24,10 @@ DEVELOPMENT_TEAM = ABCDE12345
 |---|---|
 | `Packages/CropenKit/Sources/CropenCore` | Document, preferences, file names, history; no system calls beyond files |
 | `…/CropenCapture` | ScreenCaptureKit, and joining the pictures of a scrolling page |
+| `…/CropenRecording` | Records the screen with sound, trims, and makes GIFs |
 | `…/CropenRender` | Draws a document. The editor and the export share this code |
 | `…/CropenVision` | Text, QR codes and sensitive data |
-| `App` | Menu bar, selection overlay, editor, Quick Access, pins, history, settings |
+| `App` | Menu bar, selection overlay, recording controls, editors, Quick Access, pins, history, settings |
 
 A `Document` lists crop, redactions, annotations and backdrop next to the untouched image, so every step can be undone. Exporting flattens them.
 

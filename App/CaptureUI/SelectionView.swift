@@ -65,6 +65,10 @@ final class SelectionView: NSView {
         if session.isFrozen { layer?.contents = still?.image }
     }
 
+    #if DEBUG
+    var summary: String { "\(session.mode) \(hovered.map { "\($0.app) \($0.frame)" } ?? "nothing") of \(session.windows.count), pointer \(hasPointer) \(pointer)" }
+    #endif
+
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -118,7 +122,7 @@ final class SelectionView: NSView {
         guard let area else { return }
         // A click without dragging starts over.
         if area.pixelSize.width >= 4, area.pixelSize.height >= 4 { return session.finish(.area(displayID, area.rect)) }
-        if session.purpose == .timer { return session.finish(.area(displayID, bounds)) }
+        if session.purpose.allowsDisplay { return session.finish(.area(displayID, bounds)) }
         self.area = nil
         update()
     }
@@ -205,7 +209,7 @@ final class SelectionView: NSView {
 
         hintLabel.isHidden = !(hasPointer && area == nil)
         if !hintLabel.isHidden {
-            hintLabel.set(tr(session.mode == .window ? "select.windowHint" : session.purpose.hint), isNumeric: false)
+            hintLabel.set(tr(session.mode == .area ? session.purpose.hint : session.purpose == .record ? "select.recordWindowHint" : "select.windowHint"), isNumeric: false)
             hintLabel.position = CGPoint(x: (bounds.width - hintLabel.bounds.width) / 2, y: bounds.maxY - hintLabel.bounds.height - 40)
         }
 
@@ -227,6 +231,7 @@ private extension SelectionPurpose {
         case .text: "select.textHint"
         case .scrolling: "select.scrollHint"
         case .timer: "select.timerHint"
+        case .record: "select.recordHint"
         }
     }
 }

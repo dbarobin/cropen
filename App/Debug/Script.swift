@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 import CropenCore
 import CropenRender
 
@@ -11,6 +12,11 @@ import CropenRender
 ///     render <file.png>        the exported image
 ///     displays                 captures all of them and prints their sizes
 ///     window <backdrop> <file.png> [option]      captures the editor
+///     recording <option> <value>                 mp4, gif, system, microphone, camera, clicks, keys, countdown, dims, icons, at1x, fps, after
+///     select key <code>, select shot <file.png>   in the overlay that selects
+///     record <x> <y> <width> <height>            on the main display, until:
+///     stopRecording <file>     pause      discard      restart      recordingState
+///     video <command> [value]  open <file>, start, end, width, format, save, copy, shot <file.png>
 ///     set <appearance|language> <value>        wait <seconds>      state      scan (wait for smart redaction)
 ///
 /// Positions are in image pixels of the front editor.
@@ -35,6 +41,7 @@ enum Script {
     }
 
     static func run(_ file: String, _ model: AppModel) async {
+        setvbuf(stdout, nil, _IONBF, 0)
         let lines = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: "\n")
         for line in lines {
             let words = line.split(separator: " ").map(String.init)
@@ -99,7 +106,7 @@ enum Script {
             for entry in model.history.entries { print("history", entry.width, entry.height, entry.app ?? "-", model.history.store.document(entry.id).map { "redactions \($0.redactions.count) annotations \($0.annotations.count)" } ?? "none", words.first ?? "")
                 if let first = words.first { try? FileManager.default.removeItem(atPath: first); try? FileManager.default.copyItem(at: model.history.store.imageURL(entry.id), to: URL(filePath: first)) } }
         case "panel":
-            let numbers = ["quick": model.quick.windowNumber, "bar": model.allInOne.windowNumber, "pin": model.pins.last?.windowNumber, "history": model.historyWindow.window?.windowNumber]
+            let numbers = ["quick": model.quick.windowNumber, "bar": model.allInOne.windowNumber, "pin": model.pins.last?.windowNumber, "history": model.historyWindow.window?.windowNumber, "recording": model.recorder.barNumber]
             guard let number = numbers[words[0]] ?? nil else { return print("no panel") }
             try? await Task.sleep(for: .milliseconds(700))
             await photograph(number, words[1])
@@ -147,8 +154,95 @@ enum Script {
             print("redactions \(editor.document.redactions.count), selected \(editor.selection.count), scan \(editor.scan), unsaved \(editor.hasUnsavedEdits), zoom \(editor.zoom)")
             print("annotations", editor.document.annotations.map { "\($0.tool) \($0.bounds.integral)" }, "area", editor.visibleArea)
             for item in editor.document.redactions { print("  ", item.style, item.origin, item.rect.integral) }
+        case "recording": configure(words[0], words[1], model.preferences)
+        case "record":
+            model.recorder.prepare(SavedArea(display: CGMainDisplayID(), rect: CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])))
+            if words.last != "wait" { model.recorder.begin() }
+        case "select":
+            // The overlay that selects. It follows the real pointer, so clicks have to come from outside.
+            guard let overlay = NSApp.windows.first(where: { $0.contentView is SelectionView && $0.screen?.displayID == CGMainDisplayID() }), let view = overlay.contentView as? SelectionView else { return print("no selection") }
+            if words[0] == "key" { if let event = key(UInt16(numbers[0]), flags, overlay) { view.handleKey(event) }; return print("selection", view.summary) }
+            if words[0] == "state" { return print("selection", view.summary) }
+            if words[0] == "shot" { return await photograph(overlay.windowNumber, words[1]) }
+        case "cancelRecording": model.recorder.cancel()
+        case "recordDisplay":
+            guard let screen = NSScreen.screens.dropFirst(Int(numbers[0])).first else { return print("no display") }
+            model.recorder.prepare(SavedArea(display: screen.displayID, rect: CGRect(origin: .zero, size: screen.frame.size)))
+            model.recorder.begin()
+        case "media": print("microphone", AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "camera", AVCaptureDevice.authorizationStatus(for: .video).rawValue, AVCaptureDevice.default(for: .audio)?.localizedName ?? "-", AVCaptureDevice.default(for: .video)?.localizedName ?? "-")
+        case "begin": model.recorder.begin()
+        case "pause": model.recorder.togglePause()
+        case "discard": model.recorder.discard()
+        case "restart": model.recorder.restart()
+        case "demonstrate": model.recorder.demonstrate()
+        case "quitSave": await model.recorder.saveBeforeQuitting(); listSaved(model)
+        case "saved": listSaved(model)
+        case "recordingState": print("recorder", model.recorder.phase, model.recorder.target.rect, String(format: "%.2f", model.recorder.elapsed), "cards", model.quick.cards.count, "history", model.history.entries.map { $0.format ?? "image" })
+        case "stopRecording":
+            model.recorder.stop()
+            while model.recorder.phase != .idle { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let entry = model.history.entries.first(where: \.isRecording), let recording = await model.history.recording(entry.id) else { return print("no recording") }
+            print("recorded", recording.width, recording.height, String(format: "%.2f s", recording.duration), recording.file.lastPathComponent)
+            if let path = words.first {
+                try? FileManager.default.removeItem(atPath: path)
+                try? FileManager.default.copyItem(at: recording.file, to: URL(filePath: path))
+            }
+        case "video": await video(words, model)
         default: print("unknown command", command)
         }
+    }
+
+    private static func listSaved(_ model: AppModel) { print("saved", (try? FileManager.default.contentsOfDirectory(atPath: model.preferences.folder.path(percentEncoded: false)).sorted()) ?? []) }
+
+    private static func configure(_ option: String, _ value: String, _ preferences: Preferences) {
+        let isOn = value == "on"
+        switch option {
+        case "format": preferences.recordingFormat = RecordingFormat(rawValue: value) ?? .mp4
+        case "system": preferences.recordsSystemAudio = isOn
+        case "microphone": preferences.recordsMicrophone = isOn
+        case "camera": preferences.recordsCamera = isOn
+        case "clicks": preferences.highlightsClicks = isOn
+        case "keys": preferences.keyDisplay = KeyDisplay(rawValue: value) ?? .off
+        case "countdown": preferences.recordingCountdown = Int(value) ?? 0
+        case "dims": preferences.dimsWhileRecording = isOn
+        case "icons": preferences.hidesDesktopIcons = isOn
+        case "at1x": preferences.recordsAt1x = isOn
+        case "fps": preferences.recordingFPS = Int(value) ?? 60
+        case "gifWidth": preferences.gifWidth = Int(value) ?? 0
+        case "after": preferences.afterRecording = Set(value.split(separator: ",").compactMap { AfterRecording(rawValue: String($0)) })
+        default: print("unknown option", option)
+        }
+    }
+
+    private static func video(_ words: [String], _ model: AppModel) async {
+        if words[0] == "open" {
+            model.open(URL(filePath: words[1]))
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+        guard let controller = model.frontVideoEditor else { return print("no video editor") }
+        let editor = controller.editor, value = words.dropFirst().first.flatMap(Double.init) ?? 0
+        switch words[0] {
+        case "open": break
+        case "start": editor.setStart(value)
+        case "end": editor.setEnd(value)
+        case "play": editor.togglePlaying()
+        case "width": editor.width = Int(value)
+        case "mute": editor.keepsSound = false
+        case "format": editor.format = RecordingFormat(rawValue: words[1]) ?? .mp4
+        case "save", "copy":
+            if words[0] == "save" { editor.save() } else { editor.copy() }
+            while editor.progress != nil { try? await Task.sleep(for: .milliseconds(50)) }
+            listSaved(model)
+            if words[0] == "copy" { print("clipboard", (Exporter.pasteboard.readObjects(forClasses: [NSURL.self])?.first as? URL)?.lastPathComponent ?? "nil") }
+            if words.count > 1, let name = try? FileManager.default.contentsOfDirectory(atPath: model.preferences.folder.path(percentEncoded: false)).sorted().last {
+                try? FileManager.default.removeItem(atPath: words[1])
+                try? FileManager.default.copyItem(at: model.preferences.folder.appending(path: name), to: URL(filePath: words[1]))
+            }
+        case "shot": if let window = controller.window { await photograph(window.windowNumber, words[1]) }
+        default: print("unknown command", words)
+        }
+        print("video", String(format: "%.2f–%.2f at %.2f", editor.start, editor.end, editor.position), editor.isPlaying ? "playing" : "still", editor.format, editor.pictures.count)
     }
 
     private static func photograph(_ number: Int, _ file: String) async {

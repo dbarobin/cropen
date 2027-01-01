@@ -21,7 +21,7 @@ xcodebuild -project Cropen.xcodeproj -scheme Cropen -configuration Release -deri
 archs=" $(lipo -archs "$app/Contents/MacOS/Cropen") "
 [[ "$archs" == *" arm64 "* && "$archs" == *" x86_64 "* ]] || { echo "not universal:$archs" >&2; exit 1; }
 
-options=(--force --options runtime --sign "$identity")
+options=(--force --options runtime --entitlements Config/Cropen.entitlements --sign "$identity")
 [[ "$identity" == - ]] || options+=(--timestamp)
 codesign "${options[@]}" "$app"
 codesign --verify --deep --strict "$app"

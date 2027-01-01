@@ -70,6 +70,32 @@ enum Exporter {
         return url
     }
 
+    /// A new folder that is removed after a day.
+    static func temporaryPlace() throws -> URL {
+        let folder = temporaryFolder.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        return folder
+    }
+
+    /// The name for a recording, without an extension.
+    static func name(at date: Date, _ preferences: Preferences) -> String { FileNameTemplate.name(preferences.fileNameTemplate, date: date) }
+
+    /// Copies a finished recording to the folder from the settings. On the same disk this takes no time and no space.
+    static func save(_ file: URL, date: Date, _ preferences: Preferences) async throws -> URL {
+        let folder = preferences.folder, name = name(at: date, preferences)
+        return try await Task.detached(priority: .userInitiated) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = FileNameTemplate.freeURL(in: folder, name: name, extension: file.pathExtension)
+            try FileManager.default.copyItem(at: file, to: url)
+            return url
+        }.value
+    }
+
+    static func copy(file: URL) {
+        pasteboard.clearContents()
+        pasteboard.writeObjects([file as NSURL])
+    }
+
     static func removeOldTemporaryFiles() {
         let folders = (try? FileManager.default.contentsOfDirectory(at: temporaryFolder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for folder in folders {

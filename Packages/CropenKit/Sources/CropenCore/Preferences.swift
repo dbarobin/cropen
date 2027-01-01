@@ -10,13 +10,17 @@ public enum ScreenSide: String, CaseIterable, Sendable { case left, right }
 public enum ImageFormat: String, CaseIterable, Sendable { case png, jpeg, auto }
 public enum CopyMode: String, CaseIterable, Sendable { case fileAndImage, image }
 public enum EscapeAction: String, CaseIterable, Sendable { case close, copy, save }
+/// What can happen with a finished recording.
+public enum AfterRecording: String, CaseIterable, Sendable { case overlay, edit, copy, save }
+public enum RecordingFormat: String, CaseIterable, Sendable { case mp4, gif }
+public enum KeyDisplay: String, CaseIterable, Sendable { case off, shortcuts, all }
 public enum TextLanguage: String, CaseIterable, Sendable { case automatic, chinese, english }
 
 /// How long screenshots stay in the history, in days.
 public enum Retention: Int, CaseIterable, Sendable { case never = 0, day = 1, threeDays = 3, week = 7, month = 30 }
 
 /// Everything that can be started from the menu bar or with a global shortcut.
-public enum AppAction: String, CaseIterable, Codable, Sendable { case allInOne, area, window, fullscreen, repeatArea, scrolling, text, timer, clipboard, pinClipboard, history, restoreLast }
+public enum AppAction: String, CaseIterable, Codable, Sendable { case allInOne, area, window, fullscreen, repeatArea, scrolling, text, timer, record, clipboard, pinClipboard, history, restoreLast }
 
 /// A global shortcut: a virtual key code and Carbon modifier flags.
 public struct KeyCombo: Codable, Hashable, Sendable {
@@ -129,6 +133,37 @@ public final class Preferences {
     /// The part of the area to move at a time, from 0 to 1.
     public var scrollSpeed: Double { didSet { save(scrollSpeed, "scrollSpeed") } }
     public var scrollReversed: Bool { didSet { save(scrollReversed, "scrollReversed") } }
+    /// Never empty either.
+    public var afterRecording: Set<AfterRecording> { didSet { save(afterRecording.map(\.rawValue).sorted(), "afterRecording") } }
+    public var recordingFormat: RecordingFormat { didSet { save(recordingFormat.rawValue, "recordingFormat") } }
+    public var recordingFPS: Int { didSet { save(recordingFPS, "recordingFPS") } }
+    public var recordsAt1x: Bool { didSet { save(recordsAt1x, "recordsAt1x") } }
+    public var gifFPS: Int { didSet { save(gifFPS, "gifFPS") } }
+    /// In pixels. 0 keeps the size of the recording.
+    public var gifWidth: Int { didSet { save(gifWidth, "gifWidth") } }
+    public var recordsSystemAudio: Bool { didSet { save(recordsSystemAudio, "recordsSystemAudio") } }
+    public var recordsMicrophone: Bool { didSet { save(recordsMicrophone, "recordsMicrophone") } }
+    public var recordsCamera: Bool { didSet { save(recordsCamera, "recordsCamera") } }
+    /// The unique IDs of the devices. Empty for the ones macOS uses.
+    public var microphoneID: String { didSet { save(microphoneID, "microphoneID") } }
+    public var cameraID: String { didSet { save(cameraID, "cameraID") } }
+    public var recordsCursor: Bool { didSet { save(recordsCursor, "recordsCursor") } }
+    public var highlightsClicks: Bool { didSet { save(highlightsClicks, "highlightsClicks") } }
+    public var keyDisplay: KeyDisplay { didSet { save(keyDisplay.rawValue, "keyDisplay") } }
+    /// In seconds. 0 starts at once.
+    public var recordingCountdown: Int { didSet { save(recordingCountdown, "recordingCountdown") } }
+    public var dimsWhileRecording: Bool { didSet { save(dimsWhileRecording, "dimsWhileRecording") } }
+    public var showsRecordingControls: Bool { didSet { save(showsRecordingControls, "showsRecordingControls") } }
+    public var hidesDesktopIcons: Bool { didSet { save(hidesDesktopIcons, "hidesDesktopIcons") } }
+    /// Offers the last area again, without selecting.
+    public var remembersRecordingArea: Bool { didSet { save(remembersRecordingArea, "remembersRecordingArea") } }
+    public var lastRecordingArea: SavedArea? { didSet { save(lastRecordingArea.flatMap { try? JSONEncoder().encode($0) }, "lastRecordingArea") } }
+
+    public func toggle(_ action: AfterRecording) {
+        let actions = afterRecording.symmetricDifference([action])
+        afterRecording = actions.isEmpty ? [.save] : actions
+    }
+
     public var textLanguage: TextLanguage { didSet { save(textLanguage.rawValue, "textLanguage") } }
     public var keepsLineBreaks: Bool { didSet { save(keepsLineBreaks, "keepsLineBreaks") } }
     public var detectsLinks: Bool { didSet { save(detectsLinks, "detectsLinks") } }
@@ -161,6 +196,7 @@ public final class Preferences {
             .allInOne: KeyCombo(keyCode: 18, modifiers: controlShift), // 1
             .text: KeyCombo(keyCode: 19, modifiers: controlShift), // 2
             .scrolling: KeyCombo(keyCode: 22, modifiers: controlShift), // 6
+            .record: KeyCombo(keyCode: 26, modifiers: controlShift), // 7
             .history: KeyCombo(keyCode: 4, modifiers: controlShift), // H
             .fullscreen: KeyCombo(keyCode: 20, modifiers: controlShift), // 3
             .area: KeyCombo(keyCode: 21, modifiers: controlShift), // 4
@@ -226,6 +262,29 @@ public final class Preferences {
         scrollMaxHeight = Int(number("scrollMaxHeight", 20_000, 2_000...60_000))
         scrollSpeed = number("scrollSpeed", 0.5, 0.2...0.8)
         scrollReversed = flag("scrollReversed", false)
+        let afterwards = Set((defaults.stringArray(forKey: "afterRecording") ?? []).compactMap(AfterRecording.init))
+        // Until chosen, the same as after a screenshot.
+        let likeScreenshots = Set((after.isEmpty ? [.overlay] : after).compactMap { AfterRecording(rawValue: $0.rawValue) })
+        afterRecording = !afterwards.isEmpty ? afterwards : likeScreenshots.isEmpty ? [.overlay] : likeScreenshots
+        recordingFormat = value("recordingFormat", .mp4)
+        recordingFPS = Int(number("recordingFPS", 60, 15...60))
+        recordsAt1x = flag("recordsAt1x", false)
+        gifFPS = Int(number("gifFPS", 15, 5...30))
+        gifWidth = Int(number("gifWidth", 960, 0...3840))
+        recordsSystemAudio = flag("recordsSystemAudio", true)
+        recordsMicrophone = flag("recordsMicrophone", false)
+        recordsCamera = flag("recordsCamera", false)
+        microphoneID = defaults.string(forKey: "microphoneID") ?? ""
+        cameraID = defaults.string(forKey: "cameraID") ?? ""
+        recordsCursor = flag("recordsCursor", true)
+        highlightsClicks = flag("highlightsClicks", false)
+        keyDisplay = value("keyDisplay", .off)
+        recordingCountdown = Int(number("recordingCountdown", 3, 0...10))
+        dimsWhileRecording = flag("dimsWhileRecording", true)
+        showsRecordingControls = flag("showsRecordingControls", true)
+        hidesDesktopIcons = flag("hidesDesktopIcons", false)
+        remembersRecordingArea = flag("remembersRecordingArea", false)
+        lastRecordingArea = decoded("lastRecordingArea", SavedArea.self)
         textLanguage = value("textLanguage", .automatic)
         keepsLineBreaks = flag("keepsLineBreaks", true)
         detectsLinks = flag("detectsLinks", true)
@@ -244,6 +303,11 @@ public final class Preferences {
         redactionCount = defaults.integer(forKey: "redactionCount")
         preparedBuild = defaults.string(forKey: "preparedBuild") ?? ""
         hasLaunched = flag("hasLaunched", false)
+        // Recording came later than the shortcuts people already changed.
+        if !defaults.bool(forKey: "knowsRecordShortcut") {
+            defaults.set(true, forKey: "knowsRecordShortcut")
+            if let combo = Self.defaultShortcuts[.record], shortcuts[.record] == nil, !shortcuts.values.contains(combo) { shortcuts[.record] = combo }
+        }
     }
 
     private func save(_ value: Any?, _ key: String) { defaults.set(value, forKey: key) }

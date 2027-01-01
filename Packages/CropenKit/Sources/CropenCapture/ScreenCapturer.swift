@@ -133,7 +133,7 @@ public struct ScreenCapturer: Sendable {
         } catch { throw Self.explain(error) }
     }
 
-    private static func explain(_ error: any Error) -> CaptureError {
+    package static func explain(_ error: any Error) -> CaptureError {
         if let error = error as? SCStreamError, error.code == .userDeclined { return .notPermitted }
         return .system(error.localizedDescription)
     }

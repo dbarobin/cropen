@@ -342,11 +342,11 @@ private func found(_ text: String, certain: Bool = true) -> [String] {
     restarted.showsOverlay = true
     #expect(restarted.afterCapture == [.overlay])
     // Saving that was chosen by hand stays, and something always happens.
-    restarted.toggle(.save)
-    restarted.toggle(.overlay)
-    restarted.toggle(.overlay)
+    restarted.toggle(AfterCapture.save)
+    restarted.toggle(AfterCapture.overlay)
+    restarted.toggle(AfterCapture.overlay)
     #expect(restarted.afterCapture == [.overlay, .save])
-    restarted.toggle(.overlay)
-    restarted.toggle(.save)
+    restarted.toggle(AfterCapture.overlay)
+    restarted.toggle(AfterCapture.save)
     #expect(restarted.afterCapture == [.save])
 }

@@ -99,6 +99,17 @@ extension KeyCombo {
 
     var display: String { keys.joined() }
 
+    /// What to show while recording: a shortcut, or the characters typed.
+    static func label(_ event: NSEvent) -> (text: String, isShortcut: Bool) {
+        let flags = event.modifierFlags, code = Int(event.keyCode)
+        var modifiers = 0
+        for (flag, carbon) in [(NSEvent.ModifierFlags.command, cmdKey), (.option, optionKey), (.control, controlKey), (.shift, shiftKey)] where flags.contains(flag) { modifiers |= carbon }
+        if !flags.isDisjoint(with: [.command, .control]) || functionKeys[code] != nil || (namedKeys[code] != nil && code != kVK_Space) {
+            return (KeyCombo(keyCode: UInt32(event.keyCode), modifiers: UInt32(modifiers)).display, true)
+        }
+        return (event.characters ?? "", false)
+    }
+
     /// How a menu shows this shortcut. `nil` for keys a menu item cannot show.
     var menuKey: (key: String, modifiers: NSEvent.ModifierFlags)? {
         guard let key = Self.character(keyCode)?.lowercased(), key.count == 1 else { return nil }

@@ -89,17 +89,17 @@ final class GIFEncoder {
     private func encode(_ pixels: UnsafePointer<UInt8>, _ box: Box, _ changed: [Bool]) -> [UInt8] {
         var palette = Palette(pixels, width: width, box: box, changed: changed)
         var indexes = [UInt8](repeating: Self.transparent, count: box.width * box.height)
-        indexes.withUnsafeMutableBufferPointer { indexes in
-            changed.withUnsafeBufferPointer { changed in
-                for y in 0..<box.height {
-                    for x in 0..<box.width {
-                        let index = (y + box.y) * width + x + box.x
-                        if changed[index] { indexes[y * box.width + x] = palette.index(pixels + index * 4, x + box.x, y + box.y) }
-                    }
-                }
+        for y in 0..<box.height {
+            for x in 0..<box.width {
+                let index = (y + box.y) * width + x + box.x
+                guard changed[index] else { continue }
+                let pixel = pixels + index * 4
+                indexes[y * box.width + x] = palette.index(pixel, x + box.x, y + box.y)
             }
         }
-        var data: [UInt8] = [0x2C] + Self.word(box.x) + Self.word(box.y) + Self.word(box.width) + Self.word(box.height) + [0x87]
+        var data: [UInt8] = [0x2C]
+        for value in [box.x, box.y, box.width, box.height] { data += Self.word(value) }
+        data.append(0x87)
         data += palette.table
         LZW.compress(indexes, into: &data)
         return data

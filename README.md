@@ -6,7 +6,7 @@
 
 **Crop, cover and share.**
 
-[Download](#install) · [Shortcuts](#shortcuts) · [Donate](https://ko-fi.com/robinwen) · [简体中文](README_cn.md)
+[Download](#install) · [Shortcuts](#shortcuts) · [Sponsor](https://github.com/sponsors/dbarobin) · [Donate](https://ko-fi.com/robinwen) · [简体中文](README_cn.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/editor-en-dark.png">
@@ -118,7 +118,7 @@ Found a bug or missing something? [Open an issue](https://github.com/dbarobin/cr
 
 ## Support
 
-Cropen is free. If it helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/robinwen).
+Cropen is free. If it helps you, you can [sponsor me on GitHub](https://github.com/sponsors/dbarobin) or [buy me a coffee on Ko-fi](https://ko-fi.com/robinwen).
 
 ## License
 

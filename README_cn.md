@@ -6,7 +6,7 @@
 
 **截得准，遮得住，分享更放心。**
 
-[下载](#安装) · [快捷键](#快捷键) · [捐赠](https://ko-fi.com/robinwen) · [English](README.md)
+[下载](#安装) · [快捷键](#快捷键) · [赞助](https://github.com/sponsors/dbarobin) · [捐赠](https://ko-fi.com/robinwen) · [English](README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/editor-zh-dark.png">
@@ -118,7 +118,7 @@ brew install --cask dbarobin/cropen/cropen
 
 ## 支持
 
-Cropen 完全免费开源。如果它帮到了你，欢迎[在 Ko-fi 请我喝杯咖啡](https://ko-fi.com/robinwen)。
+Cropen 完全免费开源。如果它帮到了你，欢迎[在 GitHub 上赞助我](https://github.com/sponsors/dbarobin)，或[在 Ko-fi 请我喝杯咖啡](https://ko-fi.com/robinwen)。
 
 ## 许可协议
 

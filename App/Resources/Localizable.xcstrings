@@ -1163,13 +1163,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Donate on Ko-fi"
+            "value" : "Ko-fi"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Ko-fi 请我喝杯咖啡"
+            "value" : "Ko-fi"
           }
         }
       }
@@ -1180,13 +1180,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cropen is free. If it helps you, you can buy the author a coffee."
+            "value" : "Cropen is free. If it helps you, you can support the author."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cropen 完全免费开源。如果它帮到了你，欢迎请作者喝杯咖啡。"
+            "value" : "Cropen 完全免费开源。如果它帮到了你，欢迎赞助作者。"
+          }
+        }
+      }
+    },
+    "donate.sponsor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Sponsors"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Sponsors"
           }
         }
       }

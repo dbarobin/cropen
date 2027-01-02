@@ -451,6 +451,7 @@ final class AppModel {
 enum Links {
     static let repository = URL(string: "https://github.com/dbarobin/cropen")!
     static let issues = repository.appending(path: "issues")
+    static let sponsors = URL(string: "https://github.com/sponsors/dbarobin")!
     static let donation = URL(string: "https://ko-fi.com/robinwen")!
     static let license = repository.appending(path: "blob/main/LICENSE")
     static let keyboardSettings = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts")!
